@@ -1,0 +1,67 @@
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}"
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+	archivesName = project.archives_base_name
+}
+
+loom {
+	// Client- und Server-Code sauber trennen: alles unter src/client darf
+	// Client-Klassen benutzen, src/main nur Code, der auch auf dem Server läuft.
+	splitEnvironmentSourceSets()
+
+	mods {
+		"luckychess" {
+			sourceSet sourceSets.main
+			sourceSet sourceSets.client
+		}
+	}
+}
+
+fabricApi {
+	// Automatischer Test im echten Spiel: ./gradlew runClientGameTest
+	// (öffnet ein Minecraft-Fenster, spielt eine Partie und macht Screenshots)
+	configureTests {
+		createSourceSet = true
+		modId = "luckychess-gametest"
+		enableGameTests = false
+		enableClientGameTests = true
+		eula = true
+	}
+}
+
+dependencies {
+	minecraft "com.mojang:minecraft:${project.minecraft_version}"
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+processResources {
+	def props = [version: project.mod_version, minecraft_version: project.minecraft_version, loader_version: project.loader_version, github_repo: project.github_repo]
+	inputs.properties props
+	filesMatching("fabric.mod.json") {
+		expand props
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	it.options.encoding = "UTF-8"
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+jar {
+	archiveVersion = "${project.mod_version}+mc${project.minecraft_version}"
+	// Lizenz mit in die .jar packen
+	from("LICENSE") {
+		rename { "${it}_LuckyChess" }
+	}
+}

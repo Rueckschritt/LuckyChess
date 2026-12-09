@@ -1,0 +1,14 @@
+{
+	"schemaVersion": 1,
+	"id": "luckychess-gametest",
+	"version": "1.0.0",
+	"name": "LuckyChess Game Tests",
+	"environment": "client",
+	"entrypoints": {
+		"fabric-client-gametest": ["de.luckychess.gametest.LuckyChessClientGameTest"]
+	},
+	"depends": {
+		"luckychess": "*",
+		"fabric-client-gametest-api-v1": "*"
+	}
+}

@@ -1,0 +1,8 @@
+{
+	"variants": {
+		"facing=north": { "model": "luckychess:block/mini_chessboard" },
+		"facing=east": { "model": "luckychess:block/mini_chessboard", "y": 90 },
+		"facing=south": { "model": "luckychess:block/mini_chessboard", "y": 180 },
+		"facing=west": { "model": "luckychess:block/mini_chessboard", "y": 270 }
+	}
+}

@@ -1,0 +1,30 @@
+{
+	"schemaVersion": 1,
+	"id": "luckychess",
+	"version": "${version}",
+	"name": "LuckyChess",
+	"description": "Real chess in Minecraft: build an 8x8 board from white and black concrete and the pieces appear, or craft a Mini Chessboard with a top-down view. All official rules, team selection and server-side move validation.",
+	"authors": ["Rueckschritt"],
+	"contact": {
+		"homepage": "https://github.com/${github_repo}",
+		"sources": "https://github.com/${github_repo}",
+		"issues": "https://github.com/${github_repo}/issues"
+	},
+	"license": "MIT",
+	"icon": "assets/luckychess/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": ["de.luckychess.LuckyChess"],
+		"client": ["de.luckychess.client.LuckyChessClient"]
+	},
+	"mixins": [
+		"luckychess.mixins.json",
+		{ "config": "luckychess.client.mixins.json", "environment": "client" }
+	],
+	"depends": {
+		"fabricloader": ">=${loader_version}",
+		"minecraft": "~${minecraft_version}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
