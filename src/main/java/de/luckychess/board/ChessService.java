@@ -1,5 +1,6 @@
 package de.luckychess.board;
 
+import de.luckychess.text.Texts;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -47,8 +48,8 @@ public final class ChessService {
 		for (ServerPlayer p : audience(level, game, center)) p.sendSystemMessage(msg);
 	}
 
-	public static void actionbar(ServerPlayer player, String msg, ChatFormatting color) {
-		player.sendOverlayMessage(Component.literal(msg).withStyle(color));
+	public static void actionbar(ServerPlayer player, Component msg, ChatFormatting color) {
+		player.sendOverlayMessage(msg.copy().withStyle(color));
 	}
 
 	/** Zeigt beiden Spielern in der Actionbar, wer am Zug ist. */
@@ -59,12 +60,12 @@ public final class ChessService {
 			ServerPlayer p = level.getServer().getPlayerList().getPlayer(id);
 			if (p == null) continue;
 			boolean mine = game.isTurnOf(id);
-			actionbar(p, game.statusLine() + (mine ? " – du bist dran!" : ""), mine ? ChatFormatting.GREEN : ChatFormatting.GRAY);
+			actionbar(p, mine ? Texts.t("status.your_turn", game.statusLine()) : game.statusLine(), mine ? ChatFormatting.GREEN : ChatFormatting.GRAY);
 		}
 	}
 
 	public static MutableComponent prefix() {
-		return Component.literal("[Schach] ").withStyle(ChatFormatting.GOLD);
+		return Texts.t("prefix").append(" ").withStyle(ChatFormatting.GOLD);
 	}
 
 	/** Nachrichten und Sounds nach einem erfolgreichen Zug. */
@@ -74,7 +75,7 @@ public final class ChessService {
 				capture ? SoundEvents.ARMOR_STAND_BREAK : SoundEvents.WOOD_PLACE, SoundSource.BLOCKS, 1.0f, capture ? 1.0f : 1.3f);
 
 		if (game.phase() == ChessGame.Phase.ENDED) {
-			chat(level, game, center, prefix().append(Component.literal(game.result()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
+			chat(level, game, center, prefix().append(game.result().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
 			level.playSound(null, center.x, center.y, center.z, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1.0f, 1.0f);
 			for (UUID id : new UUID[]{game.white(), game.black()}) {
 				ServerPlayer p = id == null ? null : level.getServer().getPlayerList().getPlayer(id);
@@ -83,8 +84,8 @@ public final class ChessService {
 			return;
 		}
 		if (out.status() == ChessBoard.Status.CHECK) {
-			chat(level, game, center, prefix().append(Component.literal("Schach! ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD))
-					.append(Component.literal(ChessGame.colorName(game.board().whiteToMove()) + " steht im Schach.").withStyle(ChatFormatting.RED)));
+			chat(level, game, center, prefix().append(Texts.t("chat.check").append(" ").withStyle(ChatFormatting.RED, ChatFormatting.BOLD))
+					.append(Texts.t("chat.in_check", ChessGame.colorName(game.board().whiteToMove())).withStyle(ChatFormatting.RED)));
 			level.playSound(null, center.x, center.y, center.z, SoundEvents.NOTE_BLOCK_BELL, SoundSource.BLOCKS, 1.0f, 1.2f);
 		}
 		announceTurn(level, game);
@@ -108,34 +109,34 @@ public final class ChessService {
 				boolean white = action == Payloads.ACTION_JOIN_WHITE;
 				switch (game.join(white, id, name)) {
 					case JOINED -> {
-						chat(level, game, center, prefix().append(Component.literal(name + " spielt " + ChessGame.colorName(white) + ".")
+						chat(level, game, center, prefix().append(Texts.t("chat.joined", name, ChessGame.colorName(white))
 								.withStyle(ChatFormatting.YELLOW)));
 						if (game.phase() == ChessGame.Phase.RUNNING) {
-							chat(level, game, center, prefix().append(Component.literal("Das Spiel beginnt! Weiß ist am Zug.")
+							chat(level, game, center, prefix().append(Texts.t("chat.start")
 									.withStyle(ChatFormatting.GREEN)));
 							level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 1.0f, 1.0f);
 							announceTurn(level, game);
 						} else {
-							actionbar(player, "Warte auf einen Gegner …", ChatFormatting.YELLOW);
+							actionbar(player, Texts.t("msg.wait_opponent"), ChatFormatting.YELLOW);
 						}
 						return true;
 					}
-					case ALREADY -> actionbar(player, "Du spielst bereits " + ChessGame.colorName(white) + ".", ChatFormatting.GRAY);
-					case TAKEN -> actionbar(player, ChessGame.colorName(white) + " ist schon besetzt.", ChatFormatting.RED);
-					case RUNNING -> actionbar(player, "Das Spiel läuft bereits.", ChatFormatting.RED);
+					case ALREADY -> actionbar(player, Texts.t("msg.already", ChessGame.colorName(white)), ChatFormatting.GRAY);
+					case TAKEN -> actionbar(player, Texts.t("msg.taken", ChessGame.colorName(white)), ChatFormatting.RED);
+					case RUNNING -> actionbar(player, Texts.t("msg.running"), ChatFormatting.RED);
 				}
 				return false;
 			}
 			case Payloads.ACTION_LEAVE -> {
 				if (game.leave(id)) {
-					chat(level, game, center, prefix().append(Component.literal(name + " hat das Team verlassen.").withStyle(ChatFormatting.GRAY)));
+					chat(level, game, center, prefix().append(Texts.t("chat.left", name).withStyle(ChatFormatting.GRAY)));
 					return true;
 				}
 				return false;
 			}
 			case Payloads.ACTION_RESIGN -> {
 				if (game.resign(id)) {
-					chat(level, game, center, prefix().append(Component.literal(game.result()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
+					chat(level, game, center, prefix().append(game.result().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
 					level.playSound(null, center.x, center.y, center.z, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1.0f, 0.8f);
 					return true;
 				}
@@ -145,11 +146,11 @@ public final class ChessService {
 				// Neu starten dürfen die beiden Spieler – oder jeder, solange niemand spielt
 				boolean nobody = game.white() == null && game.black() == null;
 				if (!game.isPlayer(id) && !nobody) {
-					actionbar(player, "Nur die Spieler dieses Brettes können neu starten.", ChatFormatting.RED);
+					actionbar(player, Texts.t("msg.restart_denied"), ChatFormatting.RED);
 					return false;
 				}
 				game.restart();
-				chat(level, game, center, prefix().append(Component.literal(name + " hat das Spiel neu gestartet.").withStyle(ChatFormatting.YELLOW)));
+				chat(level, game, center, prefix().append(Texts.t("chat.restarted", name).withStyle(ChatFormatting.YELLOW)));
 				level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 1.0f, 1.4f);
 				announceTurn(level, game);
 				return true;

@@ -22,6 +22,7 @@ with your mouse. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
 - 🔒 **Server-authoritative** – the server validates every move; pieces can't be moved by the
   wrong player, pushed or destroyed
 - 💾 **Saved with the world** – games continue after closing and reopening the world
+- 🌍 English and German – follows your game language
 - 🎨 Custom voxel piece models (pawn, rook, knight, bishop, queen and a matching king)
 
 | Selecting a piece | Team menu |
@@ -114,6 +115,7 @@ are based on my own Blockbench models.
   Schleichen + Rechtsklick öffnet das Menü (Neustart, Aufgeben). Betonblock abbauen beendet das Spiel.
 - **Mini-Schachbrett:** Rezept siehe oben (weißer/schwarzer Beton im Schachmuster, Stock in der
   Mitte). Rechtsklick → Draufsicht, mit der Maus spielen, ESC oder Shift zum Verlassen.
+- **Sprache:** Englisch und Deutsch, je nach eingestellter Spielsprache.
 - **Regeln:** alle echten Schachregeln inkl. Rochade, En passant, Umwandlung, Schach, Matt, Patt.
 - **Einschränkungen:** Ein nur per `/fill` gebautes Brett wird nicht erkannt; keine dreifache
   Stellungswiederholung.

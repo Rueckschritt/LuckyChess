@@ -2,6 +2,7 @@ package de.luckychess.client.screen;
 
 import java.util.function.IntConsumer;
 
+import de.luckychess.text.Texts;
 import de.luckychess.chess.Piece;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
@@ -15,7 +16,7 @@ public class PromotionScreen extends Screen {
 
 	/** @param onChoice bekommt den Figurtyp (Dame, Turm, Läufer, Springer) */
 	public PromotionScreen(boolean white, IntConsumer onChoice) {
-		super(Component.literal("Bauernumwandlung"));
+		super(Texts.t("promotion.title"));
 		this.white = white;
 		this.onChoice = onChoice;
 	}
@@ -27,7 +28,7 @@ public class PromotionScreen extends Screen {
 		int x = (width - total) / 2, y = height / 2 - 10;
 		for (int i = 0; i < types.length; i++) {
 			int type = types[i];
-			addRenderableWidget(Button.builder(Component.literal(Piece.germanName(type)), b -> {
+			addRenderableWidget(Button.builder(Texts.piece(type), b -> {
 				onClose();
 				onChoice.accept(type);
 			}).bounds(x + i * (w + gap), y, w, 20).build());
@@ -37,7 +38,7 @@ public class PromotionScreen extends Screen {
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		super.extractRenderState(g, mouseX, mouseY, delta);
-		g.centeredText(font, Component.literal("Bauernumwandlung – wähle eine Figur (" + (white ? "Weiß" : "Schwarz") + ")"),
+		g.centeredText(font, Texts.t("promotion.choose", Texts.color(white)),
 				width / 2, height / 2 - 30, 0xFFFFD866);
 	}
 

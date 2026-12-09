@@ -1,5 +1,6 @@
 package de.luckychess.board;
 
+import de.luckychess.text.Texts;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -154,7 +155,7 @@ public final class BoardManager {
 		level.playSound(null, c.x, c.y, c.z, SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.BLOCKS, 1.0f, 1.0f);
 		level.playSound(null, c.x, c.y, c.z, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 0.8f, 1.2f);
 		ChessService.chat(level, best.game(), c, ChessService.prefix()
-				.append(Component.literal("Schachbrett erkannt! Rechtsklick auf eine Figur oder das Brett, um einem Team beizutreten.")
+				.append(Texts.t("chat.board_detected")
 						.withStyle(ChatFormatting.GREEN)));
 	}
 
@@ -174,7 +175,7 @@ public final class BoardManager {
 		Vec3 c = board.center();
 		level.playSound(null, c.x, c.y, c.z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 1.0f, 0.8f);
 		ChessService.chat(level, board.game(), c, ChessService.prefix()
-				.append(Component.literal("Das Schachbrett wurde zerstört – das Spiel ist beendet.").withStyle(ChatFormatting.RED)));
+				.append(Texts.t("chat.board_destroyed").withStyle(ChatFormatting.RED)));
 	}
 
 	// ======================================================================
@@ -246,7 +247,7 @@ public final class BoardManager {
 			return;
 		}
 		if (!game.isTurnOf(id)) {
-			ChessService.actionbar(player, ChessGame.colorName(game.board().whiteToMove()) + " ist am Zug – bitte warten.", ChatFormatting.RED);
+			ChessService.actionbar(player, Texts.t("msg.wait_turn", ChessGame.colorName(game.board().whiteToMove())), ChatFormatting.RED);
 			return;
 		}
 		if (sq < 0) return;
@@ -258,29 +259,28 @@ public final class BoardManager {
 		if (board.hasOwnPiece(sq, whiteTurn)) {
 			if (sel != null && sel == sq) {
 				board.selected.remove(id);
-				ChessService.actionbar(player, "Auswahl aufgehoben.", ChatFormatting.GRAY);
+				ChessService.actionbar(player, Texts.t("msg.deselected"), ChatFormatting.GRAY);
 				return;
 			}
 			List<Move> moves = game.board().legalMovesFrom(sq);
 			if (moves.isEmpty()) {
-				ChessService.actionbar(player, Piece.germanName(Piece.type(game.board().get(sq))) + " auf " + Move.name(sq) + " kann nicht ziehen.", ChatFormatting.RED);
+				ChessService.actionbar(player, Texts.t("msg.cannot_move", Texts.piece(Piece.type(game.board().get(sq))), Move.name(sq)), ChatFormatting.RED);
 				board.selected.remove(id);
 				return;
 			}
 			board.selected.put(id, sq);
 			Vec3 s = board.pieceSpot(sq);
 			level.playSound(null, s.x, s.y, s.z, SoundEvents.UI_BUTTON_CLICK, SoundSource.PLAYERS, 0.4f, 1.6f);
-			ChessService.actionbar(player, Piece.germanName(Piece.type(game.board().get(sq))) + " auf " + Move.name(sq)
-					+ " gewählt – klicke ein grünes Feld an.", ChatFormatting.GREEN);
+			ChessService.actionbar(player, Texts.t("msg.selected", Texts.piece(Piece.type(game.board().get(sq))), Move.name(sq)), ChatFormatting.GREEN);
 			showSelection(level, board, player, sq);
 			return;
 		}
 		if (sel == null) {
-			ChessService.actionbar(player, "Wähle zuerst eine deiner Figuren aus.", ChatFormatting.YELLOW);
+			ChessService.actionbar(player, Texts.t("msg.select_first"), ChatFormatting.YELLOW);
 			return;
 		}
 		if (game.board().findLegal(sel, sq, 0) == null) {
-			ChessService.actionbar(player, "Dieser Zug ist nicht erlaubt.", ChatFormatting.RED);
+			ChessService.actionbar(player, Texts.t("error.illegal_move"), ChatFormatting.RED);
 			Vec3 s = board.pieceSpot(sq);
 			level.playSound(null, s.x, s.y, s.z, SoundEvents.VILLAGER_NO, SoundSource.PLAYERS, 0.5f, 1.0f);
 			return;
@@ -321,7 +321,7 @@ public final class BoardManager {
 		BigBoard board = BoardStorage.get((ServerLevel) player.level()).byOrigin(ref.pos());
 		if (board == null || board.isRemoved()) return null;
 		if (player.position().distanceToSqr(board.center()) > MAX_DISTANCE * MAX_DISTANCE) {
-			ChessService.actionbar(player, "Du bist zu weit vom Brett entfernt.", ChatFormatting.RED);
+			ChessService.actionbar(player, Texts.t("msg.too_far"), ChatFormatting.RED);
 			return null;
 		}
 		return board;

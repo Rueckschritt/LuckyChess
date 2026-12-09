@@ -2,7 +2,10 @@ package de.luckychess.chess;
 
 import java.util.UUID;
 
+import de.luckychess.text.Texts;
+
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 
 /**
  * Ein Schachspiel mit zwei Teams. Wird vom großen Beton-Brett und vom
@@ -26,7 +29,10 @@ public final class ChessGame {
 	private UUID black;
 	private String whiteName = "";
 	private String blackName = "";
+	/** Art des Ergebnisses (checkmate, stalemate, fifty, material, resign) – leer, solange gespielt wird. */
 	private String result = "";
+	/** Bei Matt/Aufgabe: hat Weiß gewonnen? */
+	private boolean winnerWhite;
 	private int lastFrom = -1;
 	private int lastTo = -1;
 
@@ -58,9 +64,16 @@ public final class ChessGame {
 		return blackName;
 	}
 
-	/** Text des Ergebnisses, z. B. "Schachmatt – Weiß gewinnt!". */
-	public String result() {
-		return result;
+	/** Übersetzbarer Ergebnistext, z. B. "Schachmatt – Weiß gewinnt!". */
+	public Component result() {
+		return switch (result) {
+			case "checkmate" -> Texts.t("result.checkmate", Texts.color(winnerWhite));
+			case "resign" -> Texts.t("result.resign", Texts.color(!winnerWhite), Texts.color(winnerWhite));
+			case "stalemate" -> Texts.t("result.stalemate");
+			case "fifty" -> Texts.t("result.fifty");
+			case "material" -> Texts.t("result.material");
+			default -> Texts.t("result.over");
+		};
 	}
 
 	public int lastFrom() {
@@ -94,8 +107,8 @@ public final class ChessGame {
 		return whitePieces ? isWhite(id) : isBlack(id);
 	}
 
-	public static String colorName(boolean white) {
-		return white ? "Weiß" : "Schwarz";
+	public static Component colorName(boolean white) {
+		return Texts.color(white);
 	}
 
 	// ------------------------------------------------------------------
@@ -150,7 +163,8 @@ public final class ChessGame {
 		// Spielt jemand beide Seiten, gibt die Seite auf, die gerade am Zug ist
 		boolean whiteResigns = isWhite(id) && isBlack(id) ? board.whiteToMove() : isWhite(id);
 		phase = Phase.ENDED;
-		result = colorName(whiteResigns) + " gibt auf – " + colorName(!whiteResigns) + " gewinnt!";
+		result = "resign";
+		winnerWhite = !whiteResigns;
 		return true;
 	}
 
@@ -168,12 +182,12 @@ public final class ChessGame {
 	// ------------------------------------------------------------------
 
 	/** Ergebnis eines Zugversuchs. */
-	public record MoveOutcome(Move move, int capturedSquare, ChessBoard.Status status, String error) {
+	public record MoveOutcome(Move move, int capturedSquare, ChessBoard.Status status, Component error) {
 		public boolean ok() {
 			return move != null;
 		}
 
-		static MoveOutcome fail(String error) {
+		static MoveOutcome fail(Component error) {
 			return new MoveOutcome(null, -1, null, error);
 		}
 	}
@@ -183,20 +197,20 @@ public final class ChessGame {
 	 * Prüfung auf dem Server – alles, was der Client schickt, landet hier.
 	 */
 	public MoveOutcome tryMove(UUID id, int from, int to, int promotion) {
-		if (phase == Phase.WAITING) return MoveOutcome.fail("Das Spiel hat noch nicht begonnen – es fehlen Spieler.");
-		if (phase == Phase.ENDED) return MoveOutcome.fail("Das Spiel ist vorbei. Starte es im Menü neu.");
-		if (from < 0 || from > 63 || to < 0 || to > 63) return MoveOutcome.fail("Ungültiges Feld.");
-		if (!isTurnOf(id)) return MoveOutcome.fail(colorName(board.whiteToMove()) + " ist am Zug.");
+		if (phase == Phase.WAITING) return MoveOutcome.fail(Texts.t("error.not_started"));
+		if (phase == Phase.ENDED) return MoveOutcome.fail(Texts.t("error.game_over"));
+		if (from < 0 || from > 63 || to < 0 || to > 63) return MoveOutcome.fail(Texts.t("error.invalid_square"));
+		if (!isTurnOf(id)) return MoveOutcome.fail(Texts.t("error.not_your_turn", colorName(board.whiteToMove())));
 		int piece = board.get(from);
 		if (piece == Piece.EMPTY || Piece.isWhite(piece) != board.whiteToMove()) {
-			return MoveOutcome.fail("Das ist nicht deine Figur.");
+			return MoveOutcome.fail(Texts.t("error.not_your_piece"));
 		}
 		if (promotion != 0 && promotion != Piece.QUEEN && promotion != Piece.ROOK
 				&& promotion != Piece.BISHOP && promotion != Piece.KNIGHT) {
-			return MoveOutcome.fail("Ungültige Umwandlung.");
+			return MoveOutcome.fail(Texts.t("error.invalid_promotion"));
 		}
 		Move move = board.findLegal(from, to, promotion);
-		if (move == null) return MoveOutcome.fail("Dieser Zug ist nicht erlaubt.");
+		if (move == null) return MoveOutcome.fail(Texts.t("error.illegal_move"));
 
 		int captured = board.capturedSquare(move);
 		board.applyUnchecked(move);
@@ -208,19 +222,20 @@ public final class ChessGame {
 		switch (status) {
 			case CHECKMATE -> {
 				phase = Phase.ENDED;
-				result = "Schachmatt – " + colorName(moverWhite) + " gewinnt!";
+				result = "checkmate";
+				winnerWhite = moverWhite;
 			}
 			case STALEMATE -> {
 				phase = Phase.ENDED;
-				result = "Patt – Unentschieden!";
+				result = "stalemate";
 			}
 			case DRAW_FIFTY_MOVES -> {
 				phase = Phase.ENDED;
-				result = "Remis – 50 Züge ohne Bauernzug oder Schlagen.";
+				result = "fifty";
 			}
 			case DRAW_MATERIAL -> {
 				phase = Phase.ENDED;
-				result = "Remis – zu wenig Material zum Mattsetzen.";
+				result = "material";
 			}
 			default -> {
 			}
@@ -229,11 +244,11 @@ public final class ChessGame {
 	}
 
 	/** Kurzer Status-Text für Menüs und Actionbar. */
-	public String statusLine() {
+	public Component statusLine() {
 		return switch (phase) {
-			case WAITING -> "Warte auf Spieler …";
-			case ENDED -> result;
-			case RUNNING -> colorName(board.whiteToMove()) + " ist am Zug" + (board.inCheck(board.whiteToMove()) ? " – Schach!" : "");
+			case WAITING -> Texts.t("status.waiting");
+			case ENDED -> result();
+			case RUNNING -> Texts.t(board.inCheck(board.whiteToMove()) ? "status.turn_check" : "status.turn", colorName(board.whiteToMove()));
 		};
 	}
 
@@ -249,7 +264,8 @@ public final class ChessGame {
 		if (black != null) tag.putString("black", black.toString());
 		tag.putString("whiteName", whiteName);
 		tag.putString("blackName", blackName);
-		tag.putString("result", result);
+		tag.putString("resultKind", result);
+		tag.putBoolean("winnerWhite", winnerWhite);
 		tag.putInt("lastFrom", lastFrom);
 		tag.putInt("lastTo", lastTo);
 		return tag;
@@ -267,7 +283,8 @@ public final class ChessGame {
 		g.black = parseUuid(tag.getStringOr("black", ""));
 		g.whiteName = tag.getStringOr("whiteName", "");
 		g.blackName = tag.getStringOr("blackName", "");
-		g.result = tag.getStringOr("result", "");
+		g.result = tag.getStringOr("resultKind", "");
+		g.winnerWhite = tag.getBooleanOr("winnerWhite", false);
 		g.lastFrom = tag.getIntOr("lastFrom", -1);
 		g.lastTo = tag.getIntOr("lastTo", -1);
 		return g;

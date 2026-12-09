@@ -1,5 +1,6 @@
 package de.luckychess.block;
 
+import de.luckychess.text.Texts;
 import de.luckychess.board.ChessService;
 import de.luckychess.chess.ChessGame;
 import de.luckychess.registry.ModRegistry;
@@ -88,7 +89,7 @@ public class MiniChessboardBlockEntity extends BlockEntity {
 
 	public void onMove(ServerPlayer player, int from, int to, int promotion) {
 		if (!inReach(player)) {
-			ChessService.actionbar(player, "Du bist zu weit vom Mini-Schachbrett entfernt.", ChatFormatting.RED);
+			ChessService.actionbar(player, Texts.t("msg.too_far_mini"), ChatFormatting.RED);
 			return;
 		}
 		ChessGame.MoveOutcome out = game.tryMove(player.getUUID(), from, to, promotion);

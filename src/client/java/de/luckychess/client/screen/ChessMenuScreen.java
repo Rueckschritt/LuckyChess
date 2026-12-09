@@ -2,6 +2,7 @@ package de.luckychess.client.screen;
 
 import java.util.UUID;
 
+import de.luckychess.text.Texts;
 import de.luckychess.chess.ChessGame;
 import de.luckychess.net.BoardRef;
 import de.luckychess.net.Payloads;
@@ -21,7 +22,7 @@ public class ChessMenuScreen extends Screen {
 	private final ChessGame game;
 
 	public ChessMenuScreen(BoardRef ref, CompoundTag gameTag) {
-		super(Component.literal("Schach"));
+		super(Texts.t("menu.title"));
 		this.ref = ref;
 		this.game = ChessGame.fromTag(gameTag);
 	}
@@ -31,9 +32,9 @@ public class ChessMenuScreen extends Screen {
 		UUID me = minecraft.player == null ? null : minecraft.player.getUUID();
 		int w = 240, x = (width - w) / 2, y = height / 2 - 30;
 
-		Button white = addRenderableWidget(Button.builder(Component.literal("Weiß beitreten"), b -> send(Payloads.ACTION_JOIN_WHITE))
+		Button white = addRenderableWidget(Button.builder(Texts.t("menu.join_white"), b -> send(Payloads.ACTION_JOIN_WHITE))
 				.bounds(x, y, w / 2 - 2, 20).build());
-		Button black = addRenderableWidget(Button.builder(Component.literal("Schwarz beitreten"), b -> send(Payloads.ACTION_JOIN_BLACK))
+		Button black = addRenderableWidget(Button.builder(Texts.t("menu.join_black"), b -> send(Payloads.ACTION_JOIN_BLACK))
 				.bounds(x + w / 2 + 2, y, w / 2 - 2, 20).build());
 		boolean running = game.phase() == ChessGame.Phase.RUNNING;
 		white.active = !running && game.white() == null;
@@ -41,17 +42,17 @@ public class ChessMenuScreen extends Screen {
 
 		boolean inTeam = game.isPlayer(me);
 		if (running && inTeam) {
-			addRenderableWidget(Button.builder(Component.literal("Aufgeben"), b -> send(Payloads.ACTION_RESIGN))
+			addRenderableWidget(Button.builder(Texts.t("menu.resign"), b -> send(Payloads.ACTION_RESIGN))
 					.bounds(x, y + 24, w, 20).build());
 		} else {
-			Button leave = addRenderableWidget(Button.builder(Component.literal("Team verlassen"), b -> send(Payloads.ACTION_LEAVE))
+			Button leave = addRenderableWidget(Button.builder(Texts.t("menu.leave_team"), b -> send(Payloads.ACTION_LEAVE))
 					.bounds(x, y + 24, w, 20).build());
 			leave.active = inTeam;
 		}
-		Button restart = addRenderableWidget(Button.builder(Component.literal("Spiel neu starten"), b -> send(Payloads.ACTION_RESTART))
+		Button restart = addRenderableWidget(Button.builder(Texts.t("menu.restart"), b -> send(Payloads.ACTION_RESTART))
 				.bounds(x, y + 48, w, 20).build());
 		restart.active = inTeam || (game.white() == null && game.black() == null);
-		addRenderableWidget(Button.builder(Component.literal("Schließen"), b -> onClose())
+		addRenderableWidget(Button.builder(Texts.t("menu.close"), b -> onClose())
 				.bounds(x, y + 76, w, 20).build());
 	}
 
@@ -64,10 +65,10 @@ public class ChessMenuScreen extends Screen {
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		super.extractRenderState(g, mouseX, mouseY, delta);
 		int cx = width / 2, y = height / 2 - 92;
-		g.centeredText(font, Component.literal("Schach"), cx, y, 0xFFFFD866);
-		g.centeredText(font, Component.literal("Weiß: " + (game.white() == null ? "(frei)" : game.whiteName())), cx, y + 16, 0xFFFFFFFF);
-		g.centeredText(font, Component.literal("Schwarz: " + (game.black() == null ? "(frei)" : game.blackName())), cx, y + 28, 0xFFBBBBBB);
-		g.centeredText(font, Component.literal(game.statusLine()), cx, y + 44, 0xFF88FF88);
+		g.centeredText(font, Texts.t("menu.title"), cx, y, 0xFFFFD866);
+		g.centeredText(font, Texts.t("menu.white_player", Texts.playerOrFree(game.white() != null, game.whiteName())), cx, y + 16, 0xFFFFFFFF);
+		g.centeredText(font, Texts.t("menu.black_player", Texts.playerOrFree(game.black() != null, game.blackName())), cx, y + 28, 0xFFBBBBBB);
+		g.centeredText(font, game.statusLine(), cx, y + 44, 0xFF88FF88);
 	}
 
 	@Override

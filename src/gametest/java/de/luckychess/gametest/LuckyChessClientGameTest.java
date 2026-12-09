@@ -40,6 +40,9 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext ctx) {
 		ctx.getInput().resizeWindow(1280, 720);
 		TestWorldSave save;
+		// Screenshots für die README auf Englisch
+		String lang = ctx.computeOnClient(mc -> mc.getLanguageManager().getSelected());
+		check(lang.equals("en_us"), "Spielsprache ist nicht en_us: " + lang);
 		try (TestSingleplayerContext world = ctx.worldBuilder().create()) {
 			save = world.getWorldSave();
 			TestServerContext server = world.getServer();
@@ -65,7 +68,7 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 			flying(server);
 			server.waitFor(s -> pieceCount(s) == 31, 200); // 32 minus geschlagener Bauer f7
 			ctx.waitTicks(20);
-			ctx.takeScreenshot("luckychess-06-nach-neuladen");
+			shot(ctx, "luckychess-06-nach-neuladen");
 			String mini = server.computeOnServer(s -> s.overworld().getBlockEntity(new BlockPos(12, Y, 3)) instanceof MiniChessboardBlockEntity be
 					? be.game().board().toFen() : null);
 			check(mini != null && !mini.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP"), "Mini-Brett-Spielstand nicht gespeichert: " + mini);
@@ -74,7 +77,7 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 			server.runCommand("setblock 2 " + Y + " 2 air");
 			server.waitFor(s -> BoardStorage.get(s.overworld()).boards().isEmpty() && pieceCount(s) == 0, 100);
 			ctx.waitTicks(10);
-			ctx.takeScreenshot("luckychess-07-brett-zerstoert");
+			shot(ctx, "luckychess-07-brett-zerstoert");
 		}
 	}
 
@@ -108,7 +111,7 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		server.runCommand("tp @p -3 104 12 -140 35");
 		flying(server);
 		ctx.waitTicks(30);
-		ctx.takeScreenshot("luckychess-01-brett-erkannt");
+		shot(ctx, "luckychess-01-brett-erkannt");
 
 		// Figur rechtsklicken (nicht im Team) -> Menü
 		server.runCommand("tp @p 4.5 103.5 5.5");
@@ -120,13 +123,13 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		ctx.getInput().pressKey(o -> o.keyUse);
 		ctx.waitFor(mc -> mc.gui.screen() instanceof ChessMenuScreen, 60);
 		ctx.waitTicks(5);
-		ctx.takeScreenshot("luckychess-02-team-menu");
-		clickButton(ctx, "Weiß beitreten");
+		shot(ctx, "luckychess-02-team-menu");
+		clickButton(ctx, "Join White");
 		ctx.waitFor(mc -> mc.gui.screen() == null, 40);
 		look(ctx, eye, new Vec3(4.5, 101.5, 6.5));
 		ctx.getInput().pressKey(o -> o.keyUse);
 		ctx.waitFor(mc -> mc.gui.screen() instanceof ChessMenuScreen, 60);
-		clickButton(ctx, "Schwarz beitreten");
+		clickButton(ctx, "Join Black");
 		ctx.waitFor(mc -> mc.gui.screen() == null, 40);
 		server.waitFor(s -> game(s).phase() == ChessGame.Phase.RUNNING, 40);
 
@@ -134,11 +137,11 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		look(ctx, eye, new Vec3(4.5, 101.5, 6.5));
 		ctx.getInput().pressKey(o -> o.keyUse);
 		ctx.waitTicks(8);
-		ctx.takeScreenshot("luckychess-03-auswahl-partikel");
+		shot(ctx, "luckychess-03-auswahl-partikel");
 		look(ctx, eye, new Vec3(4.5, 101.0, 4.5)); // Feld e4 (Oberseite)
 		ctx.getInput().pressKey(o -> o.keyUse);
 		ctx.waitTicks(6);
-		ctx.takeScreenshot("luckychess-04-animation");
+		shot(ctx, "luckychess-04-animation");
 		server.waitFor(s -> game(s).board().get(Move.square(4, 3)) != 0, 40);
 		ctx.waitTicks(20);
 
@@ -156,17 +159,17 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 			});
 			ctx.waitTicks(16);
 		}
-		String phase = server.computeOnServer(s -> game(s).phase() + " " + game(s).result());
-		check(phase.startsWith("ENDED") && phase.contains("Weiß gewinnt"), "Schachmatt nicht erkannt: " + phase);
+		String phase = server.computeOnServer(s -> game(s).phase() + " " + game(s).toTag().getStringOr("resultKind", "") + " " + game(s).toTag().getBooleanOr("winnerWhite", false));
+		check(phase.equals("ENDED checkmate true"), "Schachmatt nicht erkannt: " + phase);
 		server.runCommand("tp @p -3 104 12 -140 35");
 		flying(server);
 		ctx.waitTicks(30);
-		ctx.takeScreenshot("luckychess-05-schachmatt");
+		shot(ctx, "luckychess-05-schachmatt");
 
 		// Umwandlungs-Menü einmal anzeigen
 		ctx.setScreen(() -> new PromotionScreen(true, t -> { }));
 		ctx.waitTicks(5);
-		ctx.takeScreenshot("luckychess-05b-umwandlung");
+		shot(ctx, "luckychess-05b-umwandlung");
 		ctx.setScreen(() -> null);
 	}
 
@@ -177,17 +180,17 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		server.runCommand("tp @p 12.5 " + Y + " 5.5");
 		flying(server);
 		ctx.waitTicks(20);
-		ctx.takeScreenshot("luckychess-08-mini-brett-welt");
+		shot(ctx, "luckychess-08-mini-brett-welt");
 
 		// Rechtsklick -> Draufsicht
 		look(ctx, new Vec3(12.5, Y + 1.62, 5.5), new Vec3(12.5, Y + 0.12, 3.5));
 		ctx.getInput().pressKey(o -> o.keyUse);
 		ctx.waitFor(mc -> mc.gui.screen() instanceof MiniBoardScreen, 60);
 		ctx.waitTicks(10);
-		ctx.takeScreenshot("luckychess-09-draufsicht");
-		clickButton(ctx, "Weiß beitreten");
+		shot(ctx, "luckychess-09-draufsicht");
+		clickButton(ctx, "Join White");
 		ctx.waitTicks(5);
-		clickButton(ctx, "Schwarz beitreten");
+		clickButton(ctx, "Join Black");
 		ctx.waitTicks(10);
 
 		// e2 anklicken (Mausposition aus der Kamera-Projektion), dann e4
@@ -195,18 +198,18 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		ctx.waitTicks(5);
 		int sel = ctx.computeOnClient(mc -> MiniBoardView.selected);
 		check(sel == Move.square(4, 1), "Mini: e2 nicht ausgewählt (" + sel + ")");
-		ctx.takeScreenshot("luckychess-10-draufsicht-auswahl");
+		shot(ctx, "luckychess-10-draufsicht-auswahl");
 		clickSquare(ctx, pos, Move.square(4, 3));
 		server.waitFor(s -> s.overworld().getBlockEntity(pos) instanceof MiniChessboardBlockEntity be
 				&& be.game().board().get(Move.square(4, 3)) != 0, 40);
 		ctx.waitTicks(10);
-		ctx.takeScreenshot("luckychess-11-draufsicht-zug");
+		shot(ctx, "luckychess-11-draufsicht-zug");
 
 		// ESC verlässt die Ansicht
 		ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
 		ctx.waitFor(mc -> mc.gui.screen() == null && !MiniBoardView.isActive(), 40);
 		ctx.waitTicks(5);
-		ctx.takeScreenshot("luckychess-12-nach-esc");
+		shot(ctx, "luckychess-12-nach-esc");
 	}
 
 	// ======================================================================
@@ -238,6 +241,13 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 
 	private static void check(boolean ok, String msg) {
 		if (!ok) throw new AssertionError(msg);
+	}
+
+	/** Screenshot ohne Hinweis-Popups (z. B. "New Recipe Unlocked"). */
+	private static void shot(ClientGameTestContext ctx, String name) {
+		ctx.runOnClient(mc -> mc.gui.toastManager().clear());
+		ctx.waitTick();
+		ctx.takeScreenshot(name);
 	}
 
 	/** Klickt einen Knopf mit diesem Text wie ein Spieler (echte Mausposition). */

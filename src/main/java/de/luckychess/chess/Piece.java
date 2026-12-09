@@ -38,19 +38,6 @@ public final class Piece {
 		return white ? type : type | BLACK;
 	}
 
-	/** Deutscher Name eines Figurtyps (für Menüs/Chat). */
-	public static String germanName(int type) {
-		return switch (type) {
-			case PAWN -> "Bauer";
-			case KNIGHT -> "Springer";
-			case BISHOP -> "Läufer";
-			case ROOK -> "Turm";
-			case QUEEN -> "Dame";
-			case KING -> "König";
-			default -> "?";
-		};
-	}
-
 	/** FEN-Buchstabe (Großbuchstabe = Weiß). */
 	public static char fenChar(int piece) {
 		char c = switch (type(piece)) {
