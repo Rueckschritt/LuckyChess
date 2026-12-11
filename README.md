@@ -2,7 +2,8 @@
 
 **Real chess in Minecraft.** Build an 8×8 board from white and black concrete and all 32 pieces
 appear, ready to play. Or craft a small **Mini Chessboard** that you play from a top-down view
-with your mouse. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
+with your mouse. No one to play with? Challenge a **Minecraft monster** – from a clumsy Zombie
+to the Wither boss. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
 
 ![Big concrete board](screenshots/big-board.png)
 
@@ -18,7 +19,8 @@ with your mouse. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
 - 📊 **Scoreboard** – while you stand at a big board, a small display shows whose turn it is and
   the captured pieces (with material advantage such as "+3")
 - 📜 **All official rules** – legal moves, captures, check, checkmate, stalemate, castling,
-  en passant, pawn promotion (choose the piece in a menu), 50-move rule, insufficient material
+  en passant, pawn promotion (choose the piece in a menu), 50-move rule, threefold repetition,
+  insufficient material
 - 💬 **Messages** – whose turn it is (action bar), "Check!", "Checkmate – White wins!"
 - 🧩 **Mini Chessboard** – craftable 1-block board with mini pieces; right-click switches the
   camera to a top-down view where you play with the mouse
@@ -28,6 +30,21 @@ with your mouse. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
   - **sidebar** with both players, whose turn it is, captured pieces and material advantage,
     a scrollable move list in chess notation (e4, Nf3, O-O …), "Check!" and the result
 - 🤝 **Offer a draw** – the opponent can accept it from the menu
+- 🧟 **Play against monsters** – *Play vs Bot* in the team menu or the Mini Chessboard view; pick
+  a monster and your color (White, Black or random):
+
+  | Monster | Level | Plays like |
+  |---|---|---|
+  | Zombie | 1 – Beginner | looks only one move ahead, often blunders – beatable for kids |
+  | Skeleton | 2 – Easy | sees simple threats, still makes mistakes |
+  | Creeper | 3 – Medium | solid, punishes loose pieces |
+  | Enderman | 4 – Hard | calculates deep, rarely makes mistakes |
+  | Wither | 5 – Boss | thinks as deep as its 3 seconds allow – a challenge for good players |
+
+  At a big board the monster stands (as a giant) behind its side of the board, looks at the
+  board and thinks with particles over its head. It is harmless: it doesn't attack, burn,
+  explode, despawn or get pushed, and it leaves when the game is over. Monsters comment on
+  check, captures, wins and losses in chat. Defeated monsters get a crown in the selection.
 - 🔒 **Server-authoritative** – the server validates every move; pieces can't be moved by the
   wrong player, pushed or destroyed
 - 💾 **Saved with the world** – games continue after closing and reopening the world
@@ -41,14 +58,16 @@ with your mouse. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
 | ![Checkmate](screenshots/checkmate.png) | ![Mini board 3D](screenshots/mini-board-3d.png) |
 | **Mini Chessboard – 2D view** | **Playing Black (board turned)** |
 | ![Mini board 2D](screenshots/mini-board-2d.png) | ![Black view](screenshots/mini-board-black-view.png) |
-| **Sidebar after a draw by agreement** | |
-| ![Sidebar](screenshots/sidebar.png) | |
+| **Sidebar after a draw by agreement** | **Choosing a monster** |
+| ![Sidebar](screenshots/sidebar.png) | ![Bot selection](screenshots/bot-select.png) |
+| **The Creeper thinking at the big board** | **The Wither in the sidebar** |
+| ![Monster at the board](screenshots/bot-big-board.png) | ![Mini board vs. Wither](screenshots/bot-mini-board.png) |
 
 ## Installation
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) (≥ 0.20.1) for **Minecraft 26.3**.
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.3 into your `mods` folder.
-3. Put `LuckyChess-1.1.0+mc26.3.jar` into your `mods` folder.
+3. Put `LuckyChess-1.2.0+mc26.3.jar` into your `mods` folder.
 
 Install it on the **client and the server** (both are required). Java 25 is needed, like for
 Minecraft 26.3 itself.
@@ -89,7 +108,6 @@ W B W      S = Stick
 - A board built only with commands (`/fill`, `/setblock`) is **not** detected – the last block
   must be placed by a player (Fabric API has no general "block placed" event, so detection hooks
   into placing a block item).
-- **Threefold repetition** is not implemented as a draw rule.
 - There is no chess clock and no undo.
 
 ## Building from source
@@ -100,10 +118,15 @@ gradlew build
 
 The jar ends up in `build/libs/`. Requires JDK 25.
 
+`gradlew test` runs the unit tests of the chess AI (move generation, every bot only plays legal
+moves, 40 bot-vs-bot games, the Wither beats the Zombie, each level beats the one below, time
+limits, cancelling). `gradlew build` runs them too.
+
 `gradlew runClientGameTest` starts Minecraft and plays through the mod automatically (board
 detection by a real right-click, team menu, highlights appearing and disappearing, moves,
 checkmate, move list, Mini Chessboard with mouse clicks in 3D and 2D, the turned board for Black,
-draw offer, save & reload, destroying the board) and stores screenshots in
+draw offer, choosing a monster, the monster appearing, moving and leaving, playing against the
+Wither on the Mini Chessboard, save & reload, destroying the board) and stores screenshots in
 `build/run/clientGameTest/screenshots/`. Note: this accepts the Minecraft EULA for the test run.
 
 Piece models: `models/original/` are the original Blockbench files, `models/*.bbmodel` the
@@ -112,6 +135,24 @@ models, `tools/make_textures.py` and `tools/make_icon.py` generate textures and 
 `tools/make_icons.py` the 2D piece icons (straight from the voxel models).
 
 ## Changelog
+
+### 1.2.0
+- **Play against bots:** five Minecraft monsters with clearly different strength – Zombie
+  (beginner), Skeleton, Creeper, Enderman and the Wither (boss). Choose the monster and your
+  color (White, Black, random) via *Play vs Bot* at the big board and in the Mini Chessboard view.
+- **Own chess AI** (no external engine, MIT): minimax with alpha-beta, iterative deepening,
+  quiescence search, transposition table, move ordering, evaluation by material and piece
+  position. Weaker monsters see less and make deliberate mistakes. It runs in background
+  threads with a time limit (0.5 s Zombie … 3 s Wither), so the server never freezes; several bot
+  games at once are fine.
+- **The monster at the board:** a harmless giant monster behind the board that looks at the board,
+  thinks with particles and disappears when the game ends or the board is broken. In the Mini
+  Chessboard view it appears as a head with name and level in the sidebar.
+- **Monster quips** in chat on check, captures, win, loss and draw (English and German).
+- Draw offers: the bot accepts only when it stands clearly worse. Resigning works too.
+- **Statistics:** defeated monsters get a crown in the selection (saved per player).
+- New rule: **draw by threefold repetition**.
+- Unit tests for the AI (`gradlew test`).
 
 ### 1.1.0
 - **Big board:** the particle markers (which flickered and sometimes stayed behind or showed up
@@ -162,8 +203,14 @@ are based on my own Blockbench models.
   Das Brett dreht sich automatisch (Schwarz unten, wenn du Schwarz spielst). Umschaltbar
   zwischen 3D- und 2D-Ansicht; rechts eine Leiste mit Spielern, geschlagenen Figuren,
   Materialvorteil und Zugliste.
+- **Gegen Monster spielen:** *Gegen Bot spielen* im Team-Menü oder in der Mini-Ansicht. Zombie
+  (Anfänger), Skelett (leicht), Creeper (mittel), Enderman (schwer) und Wither (Boss); eigene
+  Farbe Weiß, Schwarz oder Zufall. Am großen Brett steht das Monster als harmloser Riese hinter
+  dem Brett, denkt mit Partikeln nach und kommentiert Schach, Schlagen, Sieg und Niederlage im
+  Chat. Besiegte Monster bekommen eine Krone. Die Schach-KI ist selbst programmiert und rechnet
+  in eigenen Threads mit Zeitlimit – der Server hängt nie.
 - **Sprache:** Englisch und Deutsch, je nach eingestellter Spielsprache.
-- **Regeln:** alle echten Schachregeln inkl. Rochade, En passant, Umwandlung, Schach, Matt, Patt.
-- **Einschränkungen:** Ein nur per `/fill` gebautes Brett wird nicht erkannt; keine dreifache
-  Stellungswiederholung.
+- **Regeln:** alle echten Schachregeln inkl. Rochade, En passant, Umwandlung, Schach, Matt, Patt,
+  50-Züge-Regel und dreifache Stellungswiederholung.
+- **Einschränkungen:** Ein nur per `/fill` gebautes Brett wird nicht erkannt.
 - Diese Mod wurde mit Hilfe von KI (**Claude Code**) programmiert.

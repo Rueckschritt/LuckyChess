@@ -42,8 +42,8 @@ public final class BigBoardHud {
 		boolean toMove = game.phase() == ChessGame.Phase.RUNNING && game.board().whiteToMove() == white;
 		g.fill(x, y + 1, x + 6, y + 7, white ? 0xFFF2EBDD : 0xFF2E2D33);
 		g.outline(x, y + 1, 6, 6, toMove ? 0xFFFFD633 : 0xFF808080);
-		String name = white ? game.whiteName() : game.blackName();
-		if (name.isEmpty()) name = Texts.t("menu.free").getString();
+		boolean taken = white ? game.white() != null : game.black() != null;
+		String name = taken ? game.displayName(white).getString() : Texts.t("menu.free").getString();
 		name = ChessGui.fit(font, name, 60);
 		g.text(font, name, x + 9, y, toMove ? 0xFFFFFFFF : 0xFFB0B0B0, true);
 		ChessGui.captured(g, font, game, white, x + 72, y - 2, 12, w - 72);

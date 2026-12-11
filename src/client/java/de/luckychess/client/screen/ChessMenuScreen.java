@@ -54,8 +54,16 @@ public class ChessMenuScreen extends Screen {
 					.bounds(x, y + 24, w, 20).build());
 			leave.active = inTeam;
 		}
-		Button restart = addRenderableWidget(Button.builder(Texts.t("menu.restart"), b -> send(Payloads.ACTION_RESTART))
-				.bounds(x, y + 48, w, 20).build());
+		Button restart;
+		if (running) {
+			restart = addRenderableWidget(Button.builder(Texts.t("menu.restart"), b -> send(Payloads.ACTION_RESTART))
+					.bounds(x, y + 48, w, 20).build());
+		} else {
+			restart = addRenderableWidget(Button.builder(Texts.t("menu.restart"), b -> send(Payloads.ACTION_RESTART))
+					.bounds(x, y + 48, w / 2 - 2, 20).build());
+			addRenderableWidget(Button.builder(Texts.t("menu.play_bot"), b -> minecraft.gui.setScreen(new BotSelectScreen(ref, null)))
+					.bounds(x + w / 2 + 2, y + 48, w / 2 - 2, 20).build());
+		}
 		restart.active = inTeam || (game.white() == null && game.black() == null);
 		addRenderableWidget(Button.builder(Texts.t("menu.close"), b -> onClose())
 				.bounds(x, y + 76, w, 20).build());
@@ -71,8 +79,8 @@ public class ChessMenuScreen extends Screen {
 		super.extractRenderState(g, mouseX, mouseY, delta);
 		int cx = width / 2, y = height / 2 - 92;
 		g.centeredText(font, Texts.t("menu.title"), cx, y, 0xFFFFD866);
-		g.centeredText(font, Texts.t("menu.white_player", Texts.playerOrFree(game.white() != null, game.whiteName())), cx, y + 16, 0xFFFFFFFF);
-		g.centeredText(font, Texts.t("menu.black_player", Texts.playerOrFree(game.black() != null, game.blackName())), cx, y + 28, 0xFFBBBBBB);
+		g.centeredText(font, Texts.t("menu.white_player", game.white() != null ? game.displayName(true) : Texts.t("menu.free")), cx, y + 16, 0xFFFFFFFF);
+		g.centeredText(font, Texts.t("menu.black_player", game.black() != null ? game.displayName(false) : Texts.t("menu.free")), cx, y + 28, 0xFFBBBBBB);
 		g.centeredText(font, game.statusLine(), cx, y + 44, 0xFF88FF88);
 	}
 

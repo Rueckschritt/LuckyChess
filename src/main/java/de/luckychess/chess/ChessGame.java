@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
+import de.luckychess.chess.ai.BotLevel;
 import de.luckychess.text.Texts;
 
 import net.minecraft.nbt.CompoundTag;
@@ -44,6 +45,12 @@ public final class ChessGame {
 	/** Offenes Remis-Angebot: 0 = keins, 1 = von Weiß, 2 = von Schwarz. */
 	private int drawOffer;
 	private int lastTo = -1;
+	/** Stellungen seit dem letzten Bauernzug/Schlagen (für die dreifache Wiederholung). */
+	private final List<String> history = new ArrayList<>();
+	/** Bot-Gegner: Stufe 0..4 (siehe {@link BotLevel}) oder -1 = kein Bot. */
+	private int botLevel = -1;
+	/** Spielt der Bot Weiß? */
+	private boolean botWhite;
 
 	// ------------------------------------------------------------------
 	// Zugriff
@@ -73,6 +80,49 @@ public final class ChessGame {
 		return blackName;
 	}
 
+	/** Stufe des Bot-Gegners oder null, wenn zwei Menschen spielen. */
+	public BotLevel bot() {
+		return BotLevel.byIndex(botLevel);
+	}
+
+	public boolean botWhite() {
+		return botWhite;
+	}
+
+	/** Feste ID eines Bots (taucht als "Spieler" im Spiel auf). */
+	public static UUID botId(BotLevel level) {
+		return UUID.nameUUIDFromBytes(("luckychess:bot:" + level.id()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+	}
+
+	/** Ist dieser "Spieler" ein Bot? */
+	public boolean isBot(UUID id) {
+		BotLevel b = bot();
+		return b != null && botId(b).equals(id);
+	}
+
+	/** Ist der Bot gerade am Zug? */
+	public boolean isBotTurn() {
+		return bot() != null && phase == Phase.RUNNING && board.whiteToMove() == botWhite;
+	}
+
+	/** Der menschliche Spieler im Bot-Spiel (oder null). */
+	public UUID human() {
+		if (bot() == null) return null;
+		return botWhite ? black : white;
+	}
+
+	/** Anzeigename einer Farbe: Spielername oder übersetzter Monster-Name. */
+	public Component displayName(boolean white) {
+		BotLevel b = bot();
+		if (b != null && white == botWhite) return Texts.t("bot." + b.id());
+		return Component.literal(white ? whiteName : blackName);
+	}
+
+	/** Bisherige Stellungen (seit dem letzten Bauernzug/Schlagen) – für die KI. */
+	public List<String> history() {
+		return Collections.unmodifiableList(history);
+	}
+
 	/** Übersetzbarer Ergebnistext, z. B. "Schachmatt – Weiß gewinnt!". */
 	public Component result() {
 		return switch (result) {
@@ -82,6 +132,7 @@ public final class ChessGame {
 			case "stalemate" -> Texts.t("result.stalemate");
 			case "fifty" -> Texts.t("result.fifty");
 			case "material" -> Texts.t("result.material");
+			case "repetition" -> Texts.t("result.repetition");
 			default -> Texts.t("result.over");
 		};
 	}
@@ -171,6 +222,13 @@ public final class ChessGame {
 	public boolean leave(UUID id) {
 		if (phase == Phase.RUNNING) return false;
 		boolean changed = false;
+		if (bot() != null && isPlayer(id)) {
+			// Gegen einen Bot: der Bot geht mit
+			white = black = null;
+			whiteName = blackName = "";
+			botLevel = -1;
+			return true;
+		}
 		if (isWhite(id)) {
 			white = null;
 			whiteName = "";
@@ -221,6 +279,50 @@ public final class ChessGame {
 		return DrawResult.OFFERED;
 	}
 
+	/** Ergebnis beim Start eines Bot-Spiels. */
+	public enum BotStartResult { STARTED, RUNNING, TAKEN }
+
+	/**
+	 * Startet eine neue Partie Mensch gegen Bot. Geht nur, wenn gerade nicht gespielt
+	 * wird und keine anderen Menschen im Team sind.
+	 */
+	public BotStartResult startBotGame(UUID player, String name, BotLevel level, boolean playerWhite) {
+		if (phase == Phase.RUNNING) return BotStartResult.RUNNING;
+		for (UUID other : new UUID[]{white, black}) {
+			if (other != null && !other.equals(player) && !isBot(other)) return BotStartResult.TAKEN;
+		}
+		UUID bot = botId(level);
+		white = playerWhite ? player : bot;
+		black = playerWhite ? bot : player;
+		whiteName = playerWhite ? name : level.id();
+		blackName = playerWhite ? level.id() : name;
+		botLevel = level.ordinal();
+		botWhite = !playerWhite;
+		restart();
+		return BotStartResult.STARTED;
+	}
+
+	/**
+	 * Remis-Angebot an den Bot: er nimmt an ({@code accept}) oder lehnt ab.
+	 * Nur für den menschlichen Spieler im laufenden Bot-Spiel.
+	 */
+	public boolean answerDrawAsBot(boolean accept) {
+		if (bot() == null || phase != Phase.RUNNING) return false;
+		drawOffer = 0;
+		if (accept) {
+			phase = Phase.ENDED;
+			result = "agreed";
+		}
+		return accept;
+	}
+
+	/** Ergebnis aus Sicht einer Farbe: 1 = gewonnen, 0 = Remis, -1 = verloren (nur nach Spielende). */
+	public int outcomeFor(boolean white) {
+		if (phase != Phase.ENDED) return 0;
+		if (!result.equals("checkmate") && !result.equals("resign")) return 0;
+		return winnerWhite == white ? 1 : -1;
+	}
+
 	/** Neues Spiel mit denselben Teams. */
 	public void restart() {
 		board = ChessBoard.start();
@@ -230,6 +332,8 @@ public final class ChessGame {
 		drawOffer = 0;
 		lastFrom = -1;
 		lastTo = -1;
+		history.clear();
+		history.add(board.positionKey());
 		phase = white != null && black != null ? Phase.RUNNING : Phase.WAITING;
 	}
 
@@ -278,6 +382,12 @@ public final class ChessGame {
 		lastFrom = move.from();
 		lastTo = move.to();
 
+		if (board.halfmoveClock() == 0) history.clear();
+		String key = board.positionKey();
+		history.add(key);
+		int seen = 0;
+		for (String k : history) if (k.equals(key)) seen++;
+
 		ChessBoard.Status status = board.status();
 		boolean moverWhite = !board.whiteToMove();
 		switch (status) {
@@ -299,6 +409,10 @@ public final class ChessGame {
 				result = "material";
 			}
 			default -> {
+				if (seen >= 3) {
+					phase = Phase.ENDED;
+					result = "repetition";
+				}
 			}
 		}
 		return new MoveOutcome(move, captured, status, null);
@@ -332,6 +446,9 @@ public final class ChessGame {
 		tag.putString("moves", String.join(" ", moves));
 		tag.putString("captured", captured.toString());
 		tag.putInt("drawOffer", drawOffer);
+		tag.putString("history", String.join("|", history));
+		tag.putInt("bot", botLevel);
+		tag.putBoolean("botWhite", botWhite);
 		return tag;
 	}
 
@@ -355,6 +472,11 @@ public final class ChessGame {
 		if (!mv.isBlank()) Collections.addAll(g.moves, mv.trim().split(" "));
 		g.captured.append(tag.getStringOr("captured", ""));
 		g.drawOffer = tag.getIntOr("drawOffer", 0);
+		String h = tag.getStringOr("history", "");
+		if (!h.isBlank()) Collections.addAll(g.history, h.split("\\|"));
+		g.botLevel = tag.getIntOr("bot", -1);
+		if (BotLevel.byIndex(g.botLevel) == null) g.botLevel = -1;
+		g.botWhite = tag.getBooleanOr("botWhite", false);
 		return g;
 	}
 

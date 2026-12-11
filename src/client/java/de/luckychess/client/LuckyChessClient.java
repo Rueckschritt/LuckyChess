@@ -5,6 +5,8 @@ import de.luckychess.client.board.ClientBigBoards;
 import de.luckychess.client.hud.BigBoardHud;
 import de.luckychess.client.render.BoardOverlayRenderer;
 import de.luckychess.client.model.ModelLayers;
+import de.luckychess.client.bot.ClientBotStats;
+import de.luckychess.client.render.BotMonsterRenderer;
 import de.luckychess.client.render.ChessPieceRenderer;
 import de.luckychess.client.render.MiniChessboardRenderer;
 import de.luckychess.client.screen.ChessMenuScreen;
@@ -27,6 +29,8 @@ public class LuckyChessClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		ModelLayers.register();
 		EntityRendererRegistry.register(ModRegistry.CHESS_PIECE, ChessPieceRenderer::new);
+		EntityRendererRegistry.register(ModRegistry.BOT_MONSTER, BotMonsterRenderer::new);
+		ClientBotStats.init();
 		BlockEntityRendererRegistry.register(ModRegistry.MINI_CHESSBOARD_BE, MiniChessboardRenderer::new);
 
 		// Pakete vom Server: Menüs öffnen

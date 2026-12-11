@@ -72,6 +72,18 @@ public final class ChessBoard {
 		return castling;
 	}
 
+	/** Halbzüge seit dem letzten Bauernzug oder Schlagen (50-Züge-Regel). */
+	public int halfmoveClock() {
+		return halfmoveClock;
+	}
+
+	/** Stellung ohne Zugzähler – gleiche Schlüssel = gleiche Stellung (für Wiederholungen). */
+	public String positionKey() {
+		String fen = toFen();
+		int cut = fen.lastIndexOf(' ', fen.lastIndexOf(' ') - 1);
+		return fen.substring(0, cut);
+	}
+
 	/** Feld des Königs der angegebenen Farbe (oder -1). */
 	public int kingSquare(boolean white) {
 		int king = Piece.make(Piece.KING, white);

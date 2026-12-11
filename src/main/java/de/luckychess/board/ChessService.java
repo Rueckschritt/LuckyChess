@@ -5,7 +5,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import de.luckychess.bot.BotChat;
+import de.luckychess.bot.BotMonsters;
+import de.luckychess.bot.BotThinker;
 import de.luckychess.chess.ChessBoard;
+import de.luckychess.chess.ai.BotLevel;
+import net.minecraft.util.RandomSource;
 import de.luckychess.chess.ChessGame;
 import de.luckychess.net.BoardRef;
 import de.luckychess.net.Payloads;
@@ -76,6 +81,7 @@ public final class ChessService {
 
 		if (game.phase() == ChessGame.Phase.ENDED) {
 			chat(level, game, center, prefix().append(game.result().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
+			BotChat.afterMove(level, game, out, center);
 			level.playSound(null, center.x, center.y, center.z, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1.0f, 1.0f);
 			for (UUID id : new UUID[]{game.white(), game.black()}) {
 				ServerPlayer p = id == null ? null : level.getServer().getPlayerList().getPlayer(id);
@@ -88,7 +94,38 @@ public final class ChessService {
 					.append(Texts.t("chat.in_check", ChessGame.colorName(game.board().whiteToMove())).withStyle(ChatFormatting.RED)));
 			level.playSound(null, center.x, center.y, center.z, SoundEvents.NOTE_BLOCK_BELL, SoundSource.BLOCKS, 1.0f, 1.2f);
 		}
+		BotChat.afterMove(level, game, out, center);
 		announceTurn(level, game);
+	}
+
+	/** So viel schlechter (Centipawns) muss der Bot stehen, damit er Remis annimmt. */
+	private static final int DRAW_ACCEPT_MARGIN = 200;
+
+	/**
+	 * "Gegen Bot spielen" (großes und kleines Brett).
+	 *
+	 * @param color Payloads.COLOR_WHITE / COLOR_BLACK / COLOR_RANDOM
+	 * @return true, wenn ein neues Spiel gestartet wurde
+	 */
+	public static boolean startBotGame(ServerPlayer player, ServerLevel level, ChessGame game, BotLevel bot, int color, Vec3 center) {
+		boolean white = switch (color) {
+			case Payloads.COLOR_WHITE -> true;
+			case Payloads.COLOR_BLACK -> false;
+			default -> RandomSource.create().nextBoolean();
+		};
+		switch (game.startBotGame(player.getUUID(), player.getPlainTextName(), bot, white)) {
+			case STARTED -> {
+				chat(level, game, center, prefix().append(Texts.t("chat.bot_game", player.getPlainTextName(),
+						BotMonsters.title(bot).withStyle(BotMonsters.color(bot)), ChessGame.colorName(white)).withStyle(ChatFormatting.YELLOW)));
+				level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 1.0f, 1.0f);
+				BotChat.say(level, game, center, BotChat.Event.START);
+				announceTurn(level, game);
+				return true;
+			}
+			case RUNNING -> actionbar(player, Texts.t("msg.running"), ChatFormatting.RED);
+			case TAKEN -> actionbar(player, Texts.t("msg.bot_taken"), ChatFormatting.RED);
+		}
+		return false;
 	}
 
 	/** Schickt das Team-Menü an einen Spieler. */
@@ -138,6 +175,7 @@ public final class ChessService {
 				if (game.resign(id)) {
 					chat(level, game, center, prefix().append(game.result().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
 					level.playSound(null, center.x, center.y, center.z, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1.0f, 0.8f);
+					BotChat.gameOver(level, game, center);
 					return true;
 				}
 				return false;
@@ -146,6 +184,19 @@ public final class ChessService {
 				switch (game.offerDraw(id)) {
 					case OFFERED -> {
 						chat(level, game, center, prefix().append(Texts.t("chat.draw_offered", name).withStyle(ChatFormatting.AQUA)));
+						BotLevel bot = game.bot();
+						if (bot != null) {
+							// Der Bot nimmt nur an, wenn er deutlich schlechter steht
+							int score = BotThinker.quickScore(game.board(), game.botWhite());
+							if (game.answerDrawAsBot(score <= -DRAW_ACCEPT_MARGIN)) {
+								chat(level, game, center, prefix().append(game.result().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
+								level.playSound(null, center.x, center.y, center.z, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1.0f, 1.0f);
+								BotChat.gameOver(level, game, center);
+							} else {
+								chat(level, game, center, prefix().append(Texts.t("chat.bot_declines", BotMonsters.name(bot)).withStyle(ChatFormatting.GRAY)));
+								BotChat.say(level, game, center, BotChat.Event.DECLINE);
+							}
+						}
 						return true;
 					}
 					case ACCEPTED -> {
@@ -168,6 +219,7 @@ public final class ChessService {
 				game.restart();
 				chat(level, game, center, prefix().append(Texts.t("chat.restarted", name).withStyle(ChatFormatting.YELLOW)));
 				level.playSound(null, center.x, center.y, center.z, SoundEvents.PLAYER_LEVELUP, SoundSource.BLOCKS, 1.0f, 1.4f);
+				if (game.bot() != null && game.phase() == ChessGame.Phase.RUNNING) BotChat.say(level, game, center, BotChat.Event.START);
 				announceTurn(level, game);
 				return true;
 			}

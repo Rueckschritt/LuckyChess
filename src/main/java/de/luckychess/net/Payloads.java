@@ -91,7 +91,39 @@ public final class Payloads {
 		}
 	}
 
+	/** Welche Monster der Spieler schon besiegt hat (Bit je Stufe) – für Haken/Krone in der Auswahl. */
+	public record BotWins(int mask) implements CustomPacketPayload {
+		public static final Type<BotWins> TYPE = new Type<>(LuckyChess.id("bot_wins"));
+		public static final StreamCodec<ByteBuf, BotWins> CODEC = StreamCodec.composite(
+				ByteBufCodecs.VAR_INT, BotWins::mask, BotWins::new);
+
+		@Override
+		public Type<BotWins> type() {
+			return TYPE;
+		}
+	}
+
 	// ===== Client -> Server ================================================
+
+	/** Farbwahl beim Bot-Spiel. */
+	public static final int COLOR_WHITE = 0;
+	public static final int COLOR_BLACK = 1;
+	public static final int COLOR_RANDOM = 2;
+
+	/** "Gegen Bot spielen": Monster-Stufe 0..4 und eigene Farbe (COLOR_*). */
+	public record StartBotGame(BoardRef ref, int level, int color) implements CustomPacketPayload {
+		public static final Type<StartBotGame> TYPE = new Type<>(LuckyChess.id("start_bot_game"));
+		public static final StreamCodec<ByteBuf, StartBotGame> CODEC = StreamCodec.composite(
+				BoardRef.STREAM_CODEC, StartBotGame::ref,
+				ByteBufCodecs.VAR_INT, StartBotGame::level,
+				ByteBufCodecs.VAR_INT, StartBotGame::color,
+				StartBotGame::new);
+
+		@Override
+		public Type<StartBotGame> type() {
+			return TYPE;
+		}
+	}
 
 	/** Knopf im Team-Menü gedrückt (siehe ACTION_*). */
 	public record MenuAction(BoardRef ref, int action) implements CustomPacketPayload {

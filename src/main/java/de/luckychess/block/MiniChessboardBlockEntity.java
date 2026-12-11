@@ -2,7 +2,11 @@ package de.luckychess.block;
 
 import de.luckychess.text.Texts;
 import de.luckychess.board.ChessService;
+import de.luckychess.bot.BotBrain;
 import de.luckychess.chess.ChessGame;
+import de.luckychess.chess.Move;
+import de.luckychess.chess.ai.BotLevel;
+import net.minecraft.world.level.Level;
 import de.luckychess.registry.ModRegistry;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -28,6 +32,8 @@ public class MiniChessboardBlockEntity extends BlockEntity {
 	public static final double MAX_DISTANCE = 8;
 
 	private ChessGame game = new ChessGame();
+	/** Rechnet die Züge des Bot-Gegners (nur Server). */
+	private final BotBrain brain = new BotBrain();
 
 	public MiniChessboardBlockEntity(BlockPos pos, BlockState state) {
 		super(ModRegistry.MINI_CHESSBOARD_BE, pos, state);
@@ -80,7 +86,29 @@ public class MiniChessboardBlockEntity extends BlockEntity {
 		return player.position().distanceToSqr(center()) <= MAX_DISTANCE * MAX_DISTANCE;
 	}
 
+	@Override
+	public void setRemoved() {
+		super.setRemoved();
+		brain.cancel();
+	}
+
+	/** Server-Tick: nur im Bot-Spiel passiert etwas. */
+	public static void serverTick(Level level, BlockPos pos, BlockState state, MiniChessboardBlockEntity be) {
+		if (be.game.bot() == null || !(level instanceof ServerLevel serverLevel)) return;
+		Move m = be.brain.tick(be.game, level.getGameTime());
+		if (m == null) return;
+		ChessGame.MoveOutcome out = be.game.tryMove(ChessGame.botId(be.game.bot()), m.from(), m.to(), m.promotion());
+		if (!out.ok()) return;
+		be.sync();
+		ChessService.afterMove(serverLevel, be.game, out, be.center());
+	}
+
 	// --- Aktionen (nur Server) ----------------------------------------------
+
+	public void onStartBot(ServerPlayer player, BotLevel bot, int color) {
+		if (!inReach(player)) return;
+		if (ChessService.startBotGame(player, (ServerLevel) level, game, bot, color, center())) sync();
+	}
 
 	public void onMenuAction(ServerPlayer player, int action) {
 		if (!inReach(player)) return;

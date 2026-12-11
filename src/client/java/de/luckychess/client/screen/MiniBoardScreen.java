@@ -11,7 +11,10 @@ import de.luckychess.chess.ChessBoard;
 import de.luckychess.chess.ChessGame;
 import de.luckychess.chess.Move;
 import de.luckychess.chess.Piece;
+import de.luckychess.bot.BotMonsters;
+import de.luckychess.chess.ai.BotLevel;
 import de.luckychess.client.gui.ChessGui;
+import de.luckychess.client.gui.MonsterIcons;
 import de.luckychess.client.render.Highlights;
 import de.luckychess.client.view.MiniBoardView;
 import de.luckychess.net.BoardRef;
@@ -46,7 +49,9 @@ public class MiniBoardScreen extends Screen {
 	private final BlockPos pos;
 	private final BoardRef ref;
 
-	private Button joinWhite, joinBlack, leave, resign, draw, restart, viewToggle, exit;
+	private Button joinWhite, joinBlack, leave, resign, draw, restart, playBot, viewToggle, exit;
+	/** Beim Wechsel in die Bot-Auswahl die Draufsicht offen lassen. */
+	private boolean keepView;
 	private final List<Button> leftButtons = new ArrayList<>();
 	private final List<Button> promotionButtons = new ArrayList<>();
 	/** Wartende Umwandlung: {von, nach} oder null. */
@@ -82,6 +87,11 @@ public class MiniBoardScreen extends Screen {
 		resign = button(Texts.t("menu.resign"), b -> action(Payloads.ACTION_RESIGN), x, w);
 		draw = button(Texts.t("menu.offer_draw"), b -> action(Payloads.ACTION_OFFER_DRAW), x, w);
 		restart = button(Texts.t("menu.restart"), b -> action(Payloads.ACTION_RESTART), x, w);
+		playBot = button(Texts.t("menu.play_bot"), b -> {
+			keepView = true;
+			minecraft.gui.setScreen(new BotSelectScreen(ref, this));
+		}, x, w);
+		keepView = false;
 		viewToggle = button(Texts.t("mini.view_2d"), b -> {
 			MiniBoardView.set2D(!MiniBoardView.is2D());
 			refreshButtons();
@@ -142,6 +152,7 @@ public class MiniBoardScreen extends Screen {
 		draw.setMessage(Texts.t(opponentOffers ? "menu.accept_draw" : "menu.offer_draw"));
 		draw.active = game.drawOffer() != mySide || mySide == 0;
 		restart.visible = !running;
+		playBot.visible = !running;
 		restart.active = inTeam || (game.white() == null && game.black() == null);
 		viewToggle.setMessage(Texts.t(MiniBoardView.is2D() ? "mini.view_3d" : "mini.view_2d"));
 		for (Button b : promotionButtons) b.visible = pendingPromotion != null;
@@ -397,11 +408,12 @@ public class MiniBoardScreen extends Screen {
 		boolean whiteBottom = MiniBoardView.viewAsWhite();
 
 		// Gegner oben, eigene Seite unten
-		playerBlock(g, game, !whiteBottom, x, 9, w);
-		playerBlock(g, game, whiteBottom, x, height - 4 - 26, w);
+		int topH = playerBlock(g, game, !whiteBottom, x, 9, w);
+		int bottomH = blockHeight(game, whiteBottom);
+		playerBlock(g, game, whiteBottom, x, height - 4 - bottomH, w);
 
 		// Status und Meldungen
-		int y = 37;
+		int y = 9 + topH + 2;
 		UUID me = me();
 		Component status = game.statusLine();
 		if (game.phase() == ChessGame.Phase.RUNNING && game.isTurnOf(me)) status = Texts.t("status.your_turn", status);
@@ -411,6 +423,10 @@ public class MiniBoardScreen extends Screen {
 		if (game.phase() == ChessGame.Phase.RUNNING && board.inCheck(board.whiteToMove())) {
 			y += wrapped(g, Texts.t("chat.check").withStyle(ChatFormatting.BOLD), x, y, w, 0xFFFF5555) + 2;
 		}
+		if (game.isBotTurn()) {
+			String dots = ".".repeat(1 + (int) (System.currentTimeMillis() / 400 % 3));
+			y += wrapped(g, Texts.t("sidebar.bot_thinking", BotMonsters.name(game.bot()), dots), x, y, w, 0xFFC8A0FF) + 2;
+		}
 		if (game.phase() == ChessGame.Phase.RUNNING && game.drawOffer() != 0) {
 			y += wrapped(g, Texts.t("sidebar.draw_offer", ChessGame.colorName(game.drawOffer() == 1)), x, y, w, 0xFF66DDFF) + 2;
 		}
@@ -419,7 +435,7 @@ public class MiniBoardScreen extends Screen {
 		y += 3;
 		g.text(font, Texts.t("sidebar.moves"), x, y, 0xFFFFD866, true);
 		y += 11;
-		int listTop = y, listBottom = height - 4 - 30;
+		int listTop = y, listBottom = height - 4 - bottomH - 4;
 		g.fill(x - 2, listTop - 1, x + w + 2, listBottom, 0x50000000);
 		drawMoveList(g, game.moves(), x, listTop, w, listBottom);
 	}
@@ -429,16 +445,35 @@ public class MiniBoardScreen extends Screen {
 		return font.wordWrapHeight(text, w);
 	}
 
-	private void playerBlock(GuiGraphicsExtractor g, ChessGame game, boolean white, int x, int y, int w) {
+	private boolean isBotSide(ChessGame game, boolean white) {
+		return game.bot() != null && game.botWhite() == white;
+	}
+
+	private int blockHeight(ChessGame game, boolean white) {
+		return isBotSide(game, white) ? 36 : 26;
+	}
+
+	/** Spieler einer Farbe; beim Bot mit Monster-Kopf, Name und Stufe. Gibt die Höhe zurück. */
+	private int playerBlock(GuiGraphicsExtractor g, ChessGame game, boolean white, int x, int y, int w) {
 		boolean toMove = game.phase() == ChessGame.Phase.RUNNING && game.board().whiteToMove() == white;
-		if (toMove) g.fill(x - 3, y - 2, x - 1, y + 22, 0xFFFFD633);
-		g.fill(x, y, x + 7, y + 7, white ? 0xFFF2EBDD : 0xFF2E2D33);
-		g.outline(x, y, 7, 7, white ? 0xFF141316 : 0xFFD9D4C8);
-		String name = white ? game.whiteName() : game.blackName();
+		int h = blockHeight(game, white);
+		if (toMove) g.fill(x - 3, y - 2, x - 1, y + h - 4, 0xFFFFD633);
+		int tx = x;
+		if (isBotSide(game, white)) {
+			BotLevel bot = game.bot();
+			g.fill(x, y - 1, x + 22, y + 21, 0xFF1E1E24);
+			float turn = game.isBotTurn() ? (float) Math.sin(System.currentTimeMillis() / 300.0) * 18f : 0f;
+			MonsterIcons.head(g, bot, x, y - 1, 22, turn);
+			tx = x + 26;
+			g.text(font, Texts.t("sidebar.bot_level", BotMonsters.levelName(bot)), tx, y + 11, 0xFFA8A8A8, false);
+		}
+		g.fill(tx, y, tx + 7, y + 7, white ? 0xFFF2EBDD : 0xFF2E2D33);
+		g.outline(tx, y, 7, 7, white ? 0xFF141316 : 0xFFD9D4C8);
 		boolean taken = white ? game.white() != null : game.black() != null;
-		String label = taken ? name : Texts.t("menu.free").getString();
-		g.text(font, ChessGui.fit(font, label, w - 12), x + 10, y, toMove ? 0xFFFFFFFF : 0xFFB8B8B8, true);
-		ChessGui.captured(g, font, game, white, x, y + 10, 12, w);
+		Component label = taken ? game.displayName(white) : Texts.t("menu.free");
+		g.text(font, ChessGui.fit(font, label.getString(), x + w - tx - 12), tx + 10, y, toMove ? 0xFFFFFFFF : 0xFFB8B8B8, true);
+		ChessGui.captured(g, font, game, white, x, y + h - 16, 12, w);
+		return h;
 	}
 
 	private void drawMoveList(GuiGraphicsExtractor g, List<String> moves, int x, int top, int w, int bottom) {
@@ -477,6 +512,10 @@ public class MiniBoardScreen extends Screen {
 
 	@Override
 	public void removed() {
+		if (keepView) {
+			super.removed();
+			return;
+		}
 		MiniBoardView.close();
 		super.removed();
 	}

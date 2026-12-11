@@ -5,6 +5,7 @@ import java.util.Set;
 import de.luckychess.LuckyChess;
 import de.luckychess.block.MiniChessboardBlock;
 import de.luckychess.block.MiniChessboardBlockEntity;
+import de.luckychess.entity.BotMonsterEntity;
 import de.luckychess.entity.ChessPieceEntity;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
@@ -43,6 +44,18 @@ public final class ModRegistry {
 					.noSummon()
 					.fireImmune()
 					.build(CHESS_PIECE_KEY));
+
+	// --- Monster-Gegner am großen Brett (nur Anzeige) ------------------------
+	public static final ResourceKey<EntityType<?>> BOT_MONSTER_KEY = ResourceKey.create(Registries.ENTITY_TYPE, LuckyChess.id("bot_monster"));
+	public static final EntityType<BotMonsterEntity> BOT_MONSTER = Registry.register(BuiltInRegistries.ENTITY_TYPE, BOT_MONSTER_KEY,
+			EntityType.Builder.<BotMonsterEntity>of(BotMonsterEntity::new, MobCategory.MISC)
+					.sized(0.6f, 1.95f)
+					.clientTrackingRange(10)
+					.updateInterval(2)
+					.noSave()
+					.noSummon()
+					.fireImmune()
+					.build(BOT_MONSTER_KEY));
 
 	// --- Mini-Schachbrett (Block + Item + BlockEntity) ----------------------
 	public static final ResourceKey<Block> MINI_CHESSBOARD_KEY = ResourceKey.create(Registries.BLOCK, LuckyChess.id("mini_chessboard"));

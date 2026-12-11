@@ -6,7 +6,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
+import de.luckychess.bot.BotBrain;
 import de.luckychess.chess.ChessGame;
+import de.luckychess.entity.BotMonsterEntity;
 import de.luckychess.chess.Move;
 import de.luckychess.chess.Piece;
 import de.luckychess.entity.ChessPieceEntity;
@@ -42,6 +44,10 @@ public final class BigBoard {
 	final Set<UUID> watchers = new HashSet<>();
 	/** Spielstand hat sich geändert -> am Ende des Ticks an alle Beobachter schicken. */
 	boolean syncDirty;
+	/** Rechnet die Züge des Bot-Gegners. */
+	final BotBrain brain = new BotBrain();
+	/** Das Monster hinter dem Brett (nur im Bot-Spiel). */
+	BotMonsterEntity monster;
 	private boolean removed;
 
 	public BigBoard(BlockPos origin, Direction fileDir, Direction rankDir, ChessGame game) {
@@ -116,6 +122,13 @@ public final class BigBoard {
 		int bx0 = Math.min(a.getX(), b.getX()), bx1 = Math.max(a.getX(), b.getX());
 		int bz0 = Math.min(a.getZ(), b.getZ()), bz1 = Math.max(a.getZ(), b.getZ());
 		return minX <= bx1 && minX + 7 >= bx0 && minZ <= bz1 && minZ + 7 >= bz0;
+	}
+
+	/** Platz des Monsters: mittig hinter der Grundreihe seiner Farbe. */
+	public Vec3 monsterSpot(boolean white) {
+		Vec3 a1 = Vec3.atBottomCenterOf(origin.above());
+		double r = white ? -2.2 : 9.2;
+		return a1.add(fileDir.getStepX() * 3.5 + rankDir.getStepX() * r, 0, fileDir.getStepZ() * 3.5 + rankDir.getStepZ() * r);
 	}
 
 	/** Blickrichtung (Yaw) der Figuren einer Farbe: sie schauen zum Gegner. */

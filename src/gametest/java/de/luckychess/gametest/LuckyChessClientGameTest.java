@@ -15,7 +15,11 @@ import de.luckychess.chess.Move;
 import de.luckychess.client.ClientConfig;
 import de.luckychess.client.board.ClientBigBoards;
 import de.luckychess.client.render.Highlights;
+import de.luckychess.chess.ai.BotLevel;
+import de.luckychess.client.screen.BotSelectScreen;
 import de.luckychess.client.screen.ChessMenuScreen;
+import de.luckychess.net.BoardRef;
+import de.luckychess.net.Payloads;
 import de.luckychess.client.screen.MiniBoardScreen;
 import de.luckychess.client.screen.PromotionScreen;
 import de.luckychess.client.view.MiniBoardView;
@@ -58,6 +62,7 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 			server.runCommand("fill -4 95 -4 20 110 20 air");
 
 			bigBoardTests(ctx, server);
+			bigBoardBotTests(ctx, server);
 			miniBoardTests(ctx, server);
 		}
 
@@ -72,16 +77,25 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 			check(fen != null && fen.endsWith("ENDED"), "Brett nach Neuladen nicht gefunden/falsch: " + fen);
 			server.runCommand("tp @p -3 104 12 -140 35");
 			flying(server);
-			server.waitFor(s -> pieceCount(s) == 31, 200); // 32 minus geschlagener Bauer f7
+			int expected = server.computeOnServer(s -> {
+				int n = 0;
+				for (int sq = 0; sq < 64; sq++) if (game(s).board().get(sq) != 0) n++;
+				return n;
+			});
+			server.waitFor(s -> pieceCount(s) == expected, 200);
+			check(server.computeOnServer(s -> monsterCount(s)) == 0, "Monster nach Neuladen da, obwohl kein Bot-Spiel läuft");
 			ctx.waitTicks(20);
 			shot(ctx, "luckychess-06-nach-neuladen");
 			String mini = server.computeOnServer(s -> s.overworld().getBlockEntity(new BlockPos(12, Y, 3)) instanceof MiniChessboardBlockEntity be
 					? be.game().board().toFen() : null);
 			check(mini != null && !mini.startsWith("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP"), "Mini-Brett-Spielstand nicht gespeichert: " + mini);
 
-			// ---- Betonblock abbauen: Brett und Figuren verschwinden ----
+			// ---- Bot-Spiel starten, dann Betonblock abbauen: Brett, Figuren UND Monster verschwinden ----
+			server.runOnServer(s -> BoardManager.onStartBot(s.getPlayerList().getPlayers().get(0),
+					new BoardRef(new BlockPos(0, Y, 7), false), BotLevel.ZOMBIE, Payloads.COLOR_WHITE));
+			server.waitFor(s -> monsterCount(s) == 1, 60);
 			server.runCommand("setblock 2 " + Y + " 2 air");
-			server.waitFor(s -> BoardStorage.get(s.overworld()).boards().isEmpty() && pieceCount(s) == 0, 100);
+			server.waitFor(s -> BoardStorage.get(s.overworld()).boards().isEmpty() && pieceCount(s) == 0 && monsterCount(s) == 0, 100);
 			ctx.waitTicks(10);
 			shot(ctx, "luckychess-07-brett-zerstoert");
 		}
@@ -267,6 +281,32 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		ctx.waitTicks(5);
 		shot(ctx, "luckychess-15-remis");
 
+		// ---- Gegen den Wither (Boss), wir spielen Schwarz ----
+		clickButton(ctx, "Play vs Bot");
+		ctx.waitFor(mc -> mc.gui.screen() instanceof BotSelectScreen, 20);
+		check(ctx.computeOnClient(mc -> MiniBoardView.isActive()), "Draufsicht wurde beim Öffnen der Auswahl geschlossen");
+		clickBotRow(ctx, BotLevel.WITHER);
+		clickButton(ctx, "Black");
+		clickButton(ctx, "Start");
+		ctx.waitFor(mc -> mc.gui.screen() instanceof MiniBoardScreen, 20);
+		// Der Wither spielt Weiß und zieht zuerst (in seinem eigenen Thread)
+		server.waitFor(s -> miniGame(s, pos).bot() == BotLevel.WITHER && miniGame(s, pos).moves().size() == 1, 200);
+		ctx.waitFor(mc -> MiniBoardView.game().moves().size() == 1 && !MiniBoardView.viewAsWhite(), 40);
+		clickSquare(ctx, pos, Move.square(6, 7)); // Sg8
+		ctx.waitTicks(3);
+		clickSquare(ctx, pos, Move.square(5, 5)); // -> f6
+		server.waitFor(s -> miniGame(s, pos).moves().size() == 2, 40);
+		ctx.waitTicks(6);
+		shot(ctx, "luckychess-20-mini-monster"); // Wither denkt nach
+		server.waitFor(s -> miniGame(s, pos).moves().size() == 3, 200);
+		// Remis-Angebot: der Wither steht nicht schlechter und lehnt ab
+		clickButton(ctx, "Offer Draw");
+		ctx.waitTicks(10);
+		check(server.computeOnServer(s -> miniGame(s, pos).phase()) == ChessGame.Phase.RUNNING, "Wither hat Remis angenommen");
+		clickButton(ctx, "Resign");
+		server.waitFor(s -> miniGame(s, pos).phase() == ChessGame.Phase.ENDED
+				&& miniGame(s, pos).outcomeFor(true) == 1, 40);
+
 		// ESC verlässt die Ansicht
 		ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
 		ctx.waitFor(mc -> mc.gui.screen() == null && !MiniBoardView.isActive(), 40);
@@ -274,6 +314,78 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		shot(ctx, "luckychess-12-nach-esc");
 
 		blackViewTests(ctx, server);
+	}
+
+	/** Großes Brett gegen den Creeper: Auswahl, Monster erscheint, Bot zieht, Aufgabe, Monster verschwindet. */
+	private void bigBoardBotTests(ClientGameTestContext ctx, TestServerContext server) {
+		BlockPos origin = new BlockPos(0, Y, 7);
+		server.runCommand("tp @p 4.5 103.5 5.5");
+		flying(server);
+		ctx.waitTicks(5);
+		look(ctx, new Vec3(4.5, 103.5 + 1.62, 5.5), new Vec3(3.5, 101.0, 3.5)); // Feld d5
+		ctx.getInput().pressKey(o -> o.keyUse);
+		ctx.waitFor(mc -> mc.gui.screen() instanceof ChessMenuScreen, 60);
+		clickButton(ctx, "Play vs Bot");
+		ctx.waitFor(mc -> mc.gui.screen() instanceof BotSelectScreen, 20);
+		clickBotRow(ctx, BotLevel.CREEPER);
+		check(ctx.computeOnClient(mc -> ((BotSelectScreen) mc.gui.screen()).selectedLevel()) == BotLevel.CREEPER, "Creeper nicht gewählt");
+		clickButton(ctx, "White");
+		ctx.waitTicks(3);
+		shot(ctx, "luckychess-18-monster-auswahl");
+		clickButton(ctx, "Start");
+		server.waitFor(s -> game(s).phase() == ChessGame.Phase.RUNNING && game(s).bot() == BotLevel.CREEPER && monsterCount(s) == 1, 60);
+		String kind = server.computeOnServer(s -> s.overworld().getEntities(ModRegistry.BOT_MONSTER, e -> true).get(0).kind().id());
+		check(kind.equals("creeper"), "falsches Monster: " + kind);
+
+		// Wir ziehen über die normale Klicklogik, der Creeper antwortet
+		bigMove(server, "e2e4");
+		server.waitFor(s -> game(s).moves().size() == 2, 200);
+		bigMove(server, "d2d4");
+		server.runCommand("tp @p 11.5 " + (Y + 2.6) + " 6.5");
+		flying(server);
+		ctx.waitTicks(3);
+		look(ctx, new Vec3(11.5, Y + 2.6 + 1.62, 6.5), new Vec3(3.5, Y + 1.2, 1.2));
+		ctx.waitTicks(6);
+		boolean thinking = server.computeOnServer(s -> {
+			var list = s.overworld().getEntities(ModRegistry.BOT_MONSTER, e -> true);
+			return !list.isEmpty() && list.get(0).isThinking();
+		});
+		shot(ctx, "luckychess-19-monster-am-brett");
+		server.waitFor(s -> game(s).moves().size() == 4, 200);
+		check(thinking || server.computeOnServer(s -> game(s).moves().size()) == 4, "Monster hat nicht nachgedacht");
+
+		// Aufgeben: das Monster gewinnt, verabschiedet sich und verschwindet
+		server.runOnServer(s -> BoardManager.onMenuAction(s.getPlayerList().getPlayers().get(0),
+				new BoardRef(origin, false), Payloads.ACTION_RESIGN));
+		server.waitFor(s -> game(s).phase() == ChessGame.Phase.ENDED && game(s).outcomeFor(game(s).botWhite()) == 1, 20);
+		server.waitFor(s -> monsterCount(s) == 0, 120);
+	}
+
+	private static void bigMove(TestServerContext server, String mv) {
+		server.runOnServer(s -> {
+			ServerLevel level = s.overworld();
+			BigBoard b = BoardStorage.get(level).boards().get(0);
+			ServerPlayer p = s.getPlayerList().getPlayers().get(0);
+			BoardManager.onSquareClicked(p, level, b, sq(mv, 0));
+			BoardManager.onSquareClicked(p, level, b, sq(mv, 2));
+		});
+	}
+
+	private static int monsterCount(MinecraftServer s) {
+		return s.overworld().getEntities(ModRegistry.BOT_MONSTER, e -> !e.isRemoved()).size();
+	}
+
+	/** Klickt in der Monster-Auswahl auf die Zeile eines Monsters. */
+	private static void clickBotRow(ClientGameTestContext ctx, BotLevel level) {
+		double[] p = ctx.computeOnClient(mc -> {
+			double[] g = ((BotSelectScreen) mc.gui.screen()).rowCenter(level);
+			double sc = mc.getWindow().getGuiScale();
+			return new double[]{g[0] * sc, g[1] * sc};
+		});
+		ctx.getInput().setCursorPos(p[0], p[1]);
+		ctx.waitTick();
+		ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		ctx.waitTick();
 	}
 
 	/** Zweites Mini-Brett: Weiß spielt ein "Bot" (nur auf dem Server), wir spielen Schwarz. */

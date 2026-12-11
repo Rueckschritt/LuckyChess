@@ -13,6 +13,9 @@ import de.luckychess.chess.ChessBoard;
 import de.luckychess.chess.ChessGame;
 import de.luckychess.chess.Move;
 import de.luckychess.chess.Piece;
+import de.luckychess.bot.BotChat;
+import de.luckychess.chess.ai.BotLevel;
+import de.luckychess.entity.BotMonsterEntity;
 import de.luckychess.entity.ChessPieceEntity;
 import de.luckychess.net.BoardRef;
 import de.luckychess.net.Payloads;
@@ -169,6 +172,9 @@ public final class BoardManager {
 			if (p != null) ServerPlayNetworking.send(p, new Payloads.BigBoardRemove(board.origin()));
 		}
 		board.watchers.clear();
+		board.brain.cancel();
+		if (board.monster != null && !board.monster.isRemoved()) board.monster.leave(0);
+		board.monster = null;
 		for (int sq = 0; sq < 64; sq++) {
 			ChessPieceEntity e = board.pieces[sq];
 			if (e != null && !e.isRemoved()) {
@@ -193,6 +199,7 @@ public final class BoardManager {
 	 */
 	public static void reconcile(ServerLevel level, BigBoard board) {
 		if (board.isRemoved() || !board.isLoaded(level)) return;
+		reconcileMonster(level, board);
 		ChessBoard pos = board.game().board();
 		for (int sq = 0; sq < 64; sq++) {
 			ChessPieceEntity e = board.pieces[sq];
@@ -222,6 +229,56 @@ public final class BoardManager {
 			n.link(board, sq);
 			level.addFreshEntity(n);
 			board.pieces[sq] = n;
+		}
+	}
+
+	/**
+	 * Das Monster steht nur während eines laufenden Bot-Spiels hinter dem Brett.
+	 * Nach Spielende winkt es noch kurz und verschwindet dann.
+	 */
+	private static void reconcileMonster(ServerLevel level, BigBoard board) {
+		ChessGame game = board.game();
+		BotLevel bot = game.bot();
+		boolean want = bot != null && game.phase() == ChessGame.Phase.RUNNING;
+		BotMonsterEntity mon = board.monster;
+		if (mon != null && (mon.isRemoved() || mon.isLeaving())) {
+			board.monster = mon = null;
+		}
+		if (mon != null && (!want || mon.kind() != bot)) {
+			mon.leave(game.phase() == ChessGame.Phase.ENDED ? 60 : 0);
+			board.monster = mon = null;
+		}
+		if (!want) return;
+		Vec3 spot = board.monsterSpot(game.botWhite());
+		float yaw = board.yawFor(game.botWhite());
+		if (mon != null) {
+			if (mon.position().distanceToSqr(spot) > 0.01) {
+				mon.snapTo(spot.x, spot.y, spot.z, yaw, 0f);
+			}
+			return;
+		}
+		BotMonsterEntity n = ModRegistry.BOT_MONSTER.create(level, EntitySpawnReason.TRIGGERED);
+		if (n == null) return;
+		n.snapTo(spot.x, spot.y, spot.z, yaw, 0f);
+		n.setYHeadRot(yaw);
+		n.setKind(bot);
+		n.link(board);
+		level.addFreshEntity(n);
+		board.monster = n;
+		level.sendParticles(ParticleTypes.POOF, spot.x, spot.y + 1, spot.z, 25, 0.4, 0.8, 0.4, 0.02);
+	}
+
+	/** "Gegen Bot spielen" am großen Brett. */
+	public static void onStartBot(ServerPlayer player, BoardRef ref, BotLevel bot, int color) {
+		ServerLevel level = (ServerLevel) player.level();
+		BigBoard board = findForPlayer(player, ref);
+		if (board == null) return;
+		if (ChessService.startBotGame(player, level, board.game(), bot, color, board.center())) {
+			board.selected.clear();
+			board.pendingPromotion.clear();
+			BoardStorage.get(level).setDirty();
+			reconcile(level, board);
+			markChanged(board);
 		}
 	}
 
@@ -296,7 +353,7 @@ public final class BoardManager {
 			ServerPlayNetworking.send(player, new Payloads.OpenPromotion(ref, whiteTurn));
 			return;
 		}
-		executeMove(player, level, board, sel, sq, 0);
+		executeMove(player.getUUID(), player, level, board, sel, sq, 0);
 	}
 
 	/** Auswahl aus dem Umwandlungs-Menü. */
@@ -306,7 +363,7 @@ public final class BoardManager {
 		if (board == null) return;
 		int[] pending = board.pendingPromotion.remove(player.getUUID());
 		if (pending == null) return;
-		executeMove(player, level, board, pending[0], pending[1], pieceType);
+		executeMove(player.getUUID(), player, level, board, pending[0], pending[1], pieceType);
 	}
 
 	/** Knopf im Team-Menü. */
@@ -335,14 +392,16 @@ public final class BoardManager {
 	}
 
 	/** Zug ausführen (der Server prüft ihn in {@link ChessGame#tryMove}) und animieren. */
-	private static void executeMove(ServerPlayer player, ServerLevel level, BigBoard board, int from, int to, int promotion) {
+	private static void executeMove(UUID mover, ServerPlayer player, ServerLevel level, BigBoard board, int from, int to, int promotion) {
 		ChessGame game = board.game();
-		ChessGame.MoveOutcome out = game.tryMove(player.getUUID(), from, to, promotion);
+		ChessGame.MoveOutcome out = game.tryMove(mover, from, to, promotion);
 		if (!out.ok()) {
-			ChessService.actionbar(player, out.error(), ChatFormatting.RED);
+			if (player != null) ChessService.actionbar(player, out.error(), ChatFormatting.RED);
 			return;
 		}
 		Move m = out.move();
+		// Sprüche kommen vom Monster (falls da), sonst aus der Brettmitte
+		Vec3 voice = board.monster != null ? board.monster.position().add(0, 1.5, 0) : board.center();
 		board.selected.clear();
 		board.pendingPromotion.clear();
 
@@ -359,7 +418,18 @@ public final class BoardManager {
 		BoardStorage.get(level).setDirty();
 		reconcile(level, board);
 		markChanged(board);
-		ChessService.afterMove(level, game, out, board.center());
+		ChessService.afterMove(level, game, out, voice);
+	}
+
+	/** Bot am Zug: Ergebnis aus dem Rechen-Thread abholen und ziehen. */
+	private static void botTick(ServerLevel level, BigBoard board, long time) {
+		ChessGame game = board.game();
+		Move m = board.brain.tick(game, time);
+		if (board.monster != null) board.monster.setThinking(board.brain.isThinking());
+		if (m == null) return;
+		BotLevel bot = game.bot();
+		if (bot == null) return;
+		executeMove(ChessGame.botId(bot), null, level, board, m.from(), m.to(), m.promotion());
 	}
 
 	private static void animate(BigBoard board, int from, int to, int newPiece) {
@@ -388,6 +458,7 @@ public final class BoardManager {
 			// Nur zur Sicherheit (z. B. /kill): Figuren selten abgleichen – bei Zügen passiert es sofort
 			if (time % 40 == 0) reconcile(level, board);
 			if (time % 20 == 5) updateWatchers(level, board);
+			if (board.game().bot() != null) botTick(level, board, time);
 			flush(level, board);
 		}
 	}
