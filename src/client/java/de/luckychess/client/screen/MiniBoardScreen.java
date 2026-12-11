@@ -6,16 +6,19 @@ import java.util.UUID;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
-import de.luckychess.text.Texts;
 import de.luckychess.block.MiniChessboardBlockEntity;
 import de.luckychess.chess.ChessBoard;
 import de.luckychess.chess.ChessGame;
 import de.luckychess.chess.Move;
 import de.luckychess.chess.Piece;
+import de.luckychess.client.gui.ChessGui;
+import de.luckychess.client.render.Highlights;
 import de.luckychess.client.view.MiniBoardView;
 import de.luckychess.net.BoardRef;
 import de.luckychess.net.Payloads;
+import de.luckychess.text.Texts;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
@@ -25,21 +28,39 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 /**
- * Bildschirm der Draufsicht auf das Mini-Schachbrett. Die Welt bleibt sichtbar
- * (kein Hintergrund), die Kamera hängt über dem Brett (siehe CameraMixin).
- * Linksklick: Figur wählen und Zielfeld anklicken. ESC oder Schleichen: zurück.
+ * Bildschirm der Draufsicht auf das Mini-Schachbrett.
+ * <ul>
+ *   <li>links: Knöpfe (Team, Aufgeben, Remis, Neustart, 2D/3D, Verlassen)</li>
+ *   <li>Mitte: das Brett – in 3D die echte Welt (Kamera siehe CameraMixin),
+ *       in 2D ein flaches Brett mit Figurensymbolen</li>
+ *   <li>rechts: Spieler, geschlagene Figuren, Materialvorteil, Zugliste, Meldungen</li>
+ * </ul>
+ * Das Brett dreht sich automatisch: Wer nur Schwarz spielt, hat Schwarz unten.
+ * Linksklick: Figur wählen, dann Zielfeld. ESC oder Schleichen: zurück.
  */
 public class MiniBoardScreen extends Screen {
+	/** Breite einer Seitenleiste (GUI-Pixel). */
+	public static final int PANEL = 118;
+	private static final int ROW = 10;
+
 	private final BlockPos pos;
 	private final BoardRef ref;
 
-	private Button joinWhite, joinBlack, leave, resign, restart;
+	private Button joinWhite, joinBlack, leave, resign, draw, restart, viewToggle, exit;
+	private final List<Button> leftButtons = new ArrayList<>();
 	private final List<Button> promotionButtons = new ArrayList<>();
 	/** Wartende Umwandlung: {von, nach} oder null. */
 	private int[] pendingPromotion;
 
 	private Component flash = Component.empty();
 	private int flashTicks;
+
+	/** Zugliste: erste sichtbare Zeile; folgt automatisch dem letzten Zug. */
+	private int moveScroll;
+	private boolean followLatest = true;
+	private int lastMoveCount = -1;
+
+	private final int[] kinds = new int[64];
 
 	public MiniBoardScreen(BlockPos pos) {
 		super(Texts.t("mini.title"));
@@ -53,19 +74,24 @@ public class MiniBoardScreen extends Screen {
 
 	@Override
 	protected void init() {
-		int x = 8, w = 120, y = 44;
-		joinWhite = addRenderableWidget(Button.builder(Texts.t("menu.join_white"), b -> action(Payloads.ACTION_JOIN_WHITE)).bounds(x, y, w, 20).build());
-		joinBlack = addRenderableWidget(Button.builder(Texts.t("menu.join_black"), b -> action(Payloads.ACTION_JOIN_BLACK)).bounds(x, y + 24, w, 20).build());
-		leave = addRenderableWidget(Button.builder(Texts.t("menu.leave_team"), b -> action(Payloads.ACTION_LEAVE)).bounds(x, y + 48, w, 20).build());
-		resign = addRenderableWidget(Button.builder(Texts.t("menu.resign"), b -> action(Payloads.ACTION_RESIGN)).bounds(x, y + 48, w, 20).build());
-		restart = addRenderableWidget(Button.builder(Texts.t("menu.restart"), b -> action(Payloads.ACTION_RESTART)).bounds(x, y + 72, w, 20).build());
-		addRenderableWidget(Button.builder(Texts.t("mini.flip"), b -> MiniBoardView.flipSide()).bounds(x, y + 100, w, 20).build());
-		addRenderableWidget(Button.builder(Texts.t("mini.exit"), b -> onClose()).bounds(x, y + 124, w, 20).build());
+		int x = 10, w = PANEL - 12;
+		leftButtons.clear();
+		joinWhite = button(Texts.t("menu.join_white"), b -> action(Payloads.ACTION_JOIN_WHITE), x, w);
+		joinBlack = button(Texts.t("menu.join_black"), b -> action(Payloads.ACTION_JOIN_BLACK), x, w);
+		leave = button(Texts.t("menu.leave_team"), b -> action(Payloads.ACTION_LEAVE), x, w);
+		resign = button(Texts.t("menu.resign"), b -> action(Payloads.ACTION_RESIGN), x, w);
+		draw = button(Texts.t("menu.offer_draw"), b -> action(Payloads.ACTION_OFFER_DRAW), x, w);
+		restart = button(Texts.t("menu.restart"), b -> action(Payloads.ACTION_RESTART), x, w);
+		viewToggle = button(Texts.t("mini.view_2d"), b -> {
+			MiniBoardView.set2D(!MiniBoardView.is2D());
+			refreshButtons();
+		}, x, w);
+		exit = button(Texts.t("mini.exit"), b -> onClose(), x, w);
 
 		// Auswahl für die Bauernumwandlung (nur sichtbar, wenn nötig)
 		promotionButtons.clear();
 		int[] types = {Piece.QUEEN, Piece.ROOK, Piece.BISHOP, Piece.KNIGHT};
-		int bw = 70, total = types.length * bw + 3 * 4, px = (width - total) / 2, py = height / 2 - 10;
+		int bw = 60, total = types.length * bw + 3 * 4, px = (width - total) / 2, py = height / 2 - 10;
 		for (int i = 0; i < types.length; i++) {
 			int type = types[i];
 			Button b = addRenderableWidget(Button.builder(Texts.piece(type), btn -> promote(type))
@@ -73,6 +99,12 @@ public class MiniBoardScreen extends Screen {
 			promotionButtons.add(b);
 		}
 		refreshButtons();
+	}
+
+	private Button button(Component text, Button.OnPress onPress, int x, int w) {
+		Button b = addRenderableWidget(Button.builder(text, onPress).bounds(x, 0, w, 20).build());
+		leftButtons.add(b);
+		return b;
 	}
 
 	private void action(int action) {
@@ -91,19 +123,36 @@ public class MiniBoardScreen extends Screen {
 		refreshButtons();
 	}
 
+	/** Welche Knöpfe gerade Sinn ergeben – und untereinander anordnen. */
 	private void refreshButtons() {
 		ChessGame game = MiniBoardView.game();
 		if (game == null || joinWhite == null) return;
 		UUID me = me();
 		boolean running = game.phase() == ChessGame.Phase.RUNNING;
 		boolean inTeam = game.isPlayer(me);
-		joinWhite.active = !running && game.white() == null;
-		joinBlack.active = !running && game.black() == null;
-		leave.visible = !(running && inTeam);
-		leave.active = inTeam;
+		joinWhite.visible = !running && !game.isWhite(me);
+		joinWhite.active = game.white() == null;
+		joinBlack.visible = !running && !game.isBlack(me);
+		joinBlack.active = game.black() == null;
+		leave.visible = !running && inTeam;
 		resign.visible = running && inTeam;
+		draw.visible = running && inTeam;
+		int mySide = game.isWhite(me) && game.isBlack(me) ? 0 : game.isWhite(me) ? 1 : 2;
+		boolean opponentOffers = game.drawOffer() != 0 && game.drawOffer() != mySide;
+		draw.setMessage(Texts.t(opponentOffers ? "menu.accept_draw" : "menu.offer_draw"));
+		draw.active = game.drawOffer() != mySide || mySide == 0;
+		restart.visible = !running;
 		restart.active = inTeam || (game.white() == null && game.black() == null);
+		viewToggle.setMessage(Texts.t(MiniBoardView.is2D() ? "mini.view_3d" : "mini.view_2d"));
 		for (Button b : promotionButtons) b.visible = pendingPromotion != null;
+
+		int y = 26;
+		for (Button b : leftButtons) {
+			if (b == viewToggle) y += 6; // kleiner Abstand vor den Ansichts-Knöpfen
+			if (!b.visible) continue;
+			b.setY(y);
+			y += 24;
+		}
 	}
 
 	private void flash(Component msg) {
@@ -135,6 +184,49 @@ public class MiniBoardScreen extends Screen {
 		return p != Piece.EMPTY && Piece.isWhite(p) == game.board().whiteToMove();
 	}
 
+	// --- 2D-Brett: Lage und Umrechnung ---------------------------------------
+
+	/** {x, y, Kantenlänge eines Feldes} des 2D-Brettes in GUI-Pixeln. */
+	private int[] board2D() {
+		int availW = width - 2 * (PANEL + 8);
+		int availH = height - 24;
+		int sq = Math.max(6, Math.min(availW, availH) / 8);
+		int size = sq * 8;
+		return new int[]{(width - size) / 2, (height - size) / 2 + 2, sq};
+	}
+
+	/** Linke obere Ecke eines Feldes im 2D-Brett (je nach Blickrichtung gedreht). */
+	private int[] squareTopLeft2D(int sq, int[] b) {
+		boolean white = MiniBoardView.viewAsWhite();
+		int col = white ? Move.file(sq) : 7 - Move.file(sq);
+		int row = white ? 7 - Move.rank(sq) : Move.rank(sq);
+		return new int[]{b[0] + col * b[2], b[1] + row * b[2]};
+	}
+
+	private int pick2D(double mx, double my) {
+		int[] b = board2D();
+		int col = (int) Math.floor((mx - b[0]) / b[2]);
+		int row = (int) Math.floor((my - b[1]) / b[2]);
+		if (col < 0 || col > 7 || row < 0 || row > 7) return -1;
+		boolean white = MiniBoardView.viewAsWhite();
+		int file = white ? col : 7 - col;
+		int rank = white ? 7 - row : row;
+		return Move.square(file, rank);
+	}
+
+	/** Feld unter der Maus (2D oder 3D); über den Seitenleisten gibt es keins. */
+	public int pickSquare(double mx, double my) {
+		if (mx < PANEL + 6 || mx > width - PANEL - 6) return -1;
+		return MiniBoardView.is2D() ? pick2D(mx, my) : MiniBoardView.pick(mx, my, width, height);
+	}
+
+	/** Mitte eines Feldes im 2D-Brett in GUI-Koordinaten (für Tests). */
+	public double[] squareCenter2D(int sq) {
+		int[] b = board2D();
+		int[] tl = squareTopLeft2D(sq, b);
+		return new double[]{tl[0] + b[2] / 2.0, tl[1] + b[2] / 2.0};
+	}
+
 	// --- Eingabe ------------------------------------------------------------
 
 	@Override
@@ -143,7 +235,7 @@ public class MiniBoardScreen extends Screen {
 		if (pendingPromotion != null) return true;
 		// Achtung: seit 26.3 (SDL3) ist die linke Maustaste nicht mehr 0 – Konstante benutzen
 		if (event.button() != InputConstants.MOUSE_BUTTON_LEFT) return false;
-		int sq = MiniBoardView.pick(event.x(), event.y(), width, height);
+		int sq = pickSquare(event.x(), event.y());
 		if (sq >= 0) onSquareClicked(sq);
 		return true;
 	}
@@ -206,7 +298,12 @@ public class MiniBoardScreen extends Screen {
 
 	@Override
 	public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
-		MiniBoardView.zoom(scrollY);
+		if (x > width - PANEL - 4) {
+			moveScroll -= (int) Math.signum(scrollY);
+			followLatest = false; // wird beim Zeichnen begrenzt und ggf. wieder eingeschaltet
+			return true;
+		}
+		if (!MiniBoardView.is2D()) MiniBoardView.zoom(scrollY);
 		return true;
 	}
 
@@ -229,49 +326,163 @@ public class MiniBoardScreen extends Screen {
 
 	@Override
 	public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-		// absichtlich leer: die Welt (das Brett) soll klar sichtbar bleiben
+		// 3D: absichtlich leer, die Welt (das Brett) soll sichtbar bleiben. 2D: ruhiger Hintergrund.
+		if (MiniBoardView.is2D()) g.fill(0, 0, width, height, 0xFF23272E);
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-		MiniBoardView.hovered = pendingPromotion == null ? MiniBoardView.pick(mouseX, mouseY, width, height) : -1;
+		MiniBoardView.setPanelFraction((PANEL + 8f) / Math.max(1, width));
+		MiniBoardView.hovered = pendingPromotion == null ? pickSquare(mouseX, mouseY) : -1;
 		ChessGame game = MiniBoardView.game();
 
-		// Seitenleiste
-		g.fill(4, 4, 132, 198, 0x90000000);
-		g.text(font, Texts.t("mini.title"), 10, 10, 0xFFFFD866);
-		if (game != null) {
-			g.text(font, Texts.t("menu.white_player", Texts.playerOrFree(game.white() != null, game.whiteName())), 10, 22, 0xFFFFFFFF);
-			g.text(font, Texts.t("menu.black_player", Texts.playerOrFree(game.black() != null, game.blackName())), 10, 32, 0xFFBBBBBB);
+		if (game != null && MiniBoardView.is2D()) draw2DBoard(g, game);
 
-			// Status oben in der Mitte
-			Component status = game.statusLine();
-			UUID me = me();
-			if (game.phase() == ChessGame.Phase.RUNNING && game.isTurnOf(me)) status = Texts.t("status.your_turn", status);
-			int sw = font.width(status);
-			g.fill(width / 2 - sw / 2 - 6, 6, width / 2 + sw / 2 + 6, 22, 0x90000000);
-			g.centeredText(font, status, width / 2, 10, game.phase() == ChessGame.Phase.ENDED ? 0xFFFFD866 : 0xFF88FF88);
-		}
+		// linke Leiste
+		g.fill(4, 4, PANEL + 4, height - 4, 0xA0000000);
+		g.text(font, Texts.t("mini.title"), 10, 11, 0xFFFFD866, true);
+		int helpY = height - 4 - 4 - font.wordWrapHeight(Texts.t("mini.help"), PANEL - 12);
+		g.textWithWordWrap(font, Texts.t("mini.help").withStyle(ChatFormatting.GRAY), 10, helpY, PANEL - 12, 0xFFAAAAAA, false);
+
+		if (game != null) drawSidebar(g, game);
+
 		if (pendingPromotion != null) {
-			g.fill(width / 2 - 160, height / 2 - 34, width / 2 + 160, height / 2 + 16, 0xB0000000);
+			g.fill(width / 2 - 140, height / 2 - 34, width / 2 + 140, height / 2 + 16, 0xD0000000);
 			g.centeredText(font, Texts.t("promotion.choose_esc"), width / 2, height / 2 - 26, 0xFFFFD866);
 		}
 		if (flashTicks > 0) {
-			g.centeredText(font, flash, width / 2, 26, 0xFFFF7766);
+			int fw = font.width(flash);
+			g.fill(width / 2 - fw / 2 - 4, 4, width / 2 + fw / 2 + 4, 18, 0xC0000000);
+			g.centeredText(font, flash, width / 2, 7, 0xFFFF7766);
 		}
-		g.centeredText(font, Texts.t("mini.help"),
-				width / 2, height - 14, 0xFFDDDDDD);
 		super.extractRenderState(g, mouseX, mouseY, delta);
+	}
+
+	/** Flaches Brett wie auf Schach-Webseiten, Figuren als Symbole aus den eigenen Modellen. */
+	private void draw2DBoard(GuiGraphicsExtractor g, ChessGame game) {
+		int[] b = board2D();
+		int s = b[2];
+		g.fill(b[0] - 3, b[1] - 3, b[0] + 8 * s + 3, b[1] + 8 * s + 3, 0xFF5C3A21);
+		Highlights.compute(game, MiniBoardView.selected, MiniBoardView.hovered, kinds);
+		ChessBoard board = game.board();
+		boolean white = MiniBoardView.viewAsWhite();
+		for (int sq = 0; sq < 64; sq++) {
+			int[] tl = squareTopLeft2D(sq, b);
+			boolean light = (Move.file(sq) + Move.rank(sq)) % 2 == 1;
+			g.fill(tl[0], tl[1], tl[0] + s, tl[1] + s, light ? ChessGui.LIGHT_SQUARE : ChessGui.DARK_SQUARE);
+			int kind = kinds[sq];
+			if (kind != Highlights.NONE) {
+				int rgb = Highlights.rgb(kind);
+				int alpha = kind == Highlights.LAST || kind == Highlights.HOVER ? 0x50 : 0x78;
+				g.fill(tl[0], tl[1], tl[0] + s, tl[1] + s, (alpha << 24) | rgb);
+				g.outline(tl[0], tl[1], s, s, 0xE0000000 | rgb);
+			}
+			int piece = board.get(sq);
+			if (piece != Piece.EMPTY) ChessGui.piece(g, piece, tl[0], tl[1], s);
+			// Koordinaten am Rand: Linien unten, Reihen links (aus eigener Sicht)
+			int coord = light ? ChessGui.DARK_SQUARE : ChessGui.LIGHT_SQUARE;
+			if (Move.rank(sq) == (white ? 0 : 7)) {
+				g.text(font, String.valueOf((char) ('a' + Move.file(sq))), tl[0] + s - 6, tl[1] + s - 9, coord, false);
+			}
+			if (Move.file(sq) == (white ? 0 : 7)) {
+				g.text(font, String.valueOf((char) ('1' + Move.rank(sq))), tl[0] + 2, tl[1] + 2, coord, false);
+			}
+		}
+	}
+
+	/** Rechte Leiste: Spieler oben/unten (wie das Brett gedreht), Status, Zugliste. */
+	private void drawSidebar(GuiGraphicsExtractor g, ChessGame game) {
+		int x0 = width - PANEL - 4, x = x0 + 6, w = PANEL - 12;
+		g.fill(x0, 4, width - 4, height - 4, 0xA0000000);
+		boolean whiteBottom = MiniBoardView.viewAsWhite();
+
+		// Gegner oben, eigene Seite unten
+		playerBlock(g, game, !whiteBottom, x, 9, w);
+		playerBlock(g, game, whiteBottom, x, height - 4 - 26, w);
+
+		// Status und Meldungen
+		int y = 37;
+		UUID me = me();
+		Component status = game.statusLine();
+		if (game.phase() == ChessGame.Phase.RUNNING && game.isTurnOf(me)) status = Texts.t("status.your_turn", status);
+		int color = game.phase() == ChessGame.Phase.ENDED ? 0xFFFFD866 : 0xFF88FF88;
+		y += wrapped(g, status, x, y, w, color) + 2;
+		ChessBoard board = game.board();
+		if (game.phase() == ChessGame.Phase.RUNNING && board.inCheck(board.whiteToMove())) {
+			y += wrapped(g, Texts.t("chat.check").withStyle(ChatFormatting.BOLD), x, y, w, 0xFFFF5555) + 2;
+		}
+		if (game.phase() == ChessGame.Phase.RUNNING && game.drawOffer() != 0) {
+			y += wrapped(g, Texts.t("sidebar.draw_offer", ChessGame.colorName(game.drawOffer() == 1)), x, y, w, 0xFF66DDFF) + 2;
+		}
+
+		// Zugliste
+		y += 3;
+		g.text(font, Texts.t("sidebar.moves"), x, y, 0xFFFFD866, true);
+		y += 11;
+		int listTop = y, listBottom = height - 4 - 30;
+		g.fill(x - 2, listTop - 1, x + w + 2, listBottom, 0x50000000);
+		drawMoveList(g, game.moves(), x, listTop, w, listBottom);
+	}
+
+	private int wrapped(GuiGraphicsExtractor g, Component text, int x, int y, int w, int color) {
+		g.textWithWordWrap(font, text, x, y, w, color, true);
+		return font.wordWrapHeight(text, w);
+	}
+
+	private void playerBlock(GuiGraphicsExtractor g, ChessGame game, boolean white, int x, int y, int w) {
+		boolean toMove = game.phase() == ChessGame.Phase.RUNNING && game.board().whiteToMove() == white;
+		if (toMove) g.fill(x - 3, y - 2, x - 1, y + 22, 0xFFFFD633);
+		g.fill(x, y, x + 7, y + 7, white ? 0xFFF2EBDD : 0xFF2E2D33);
+		g.outline(x, y, 7, 7, white ? 0xFF141316 : 0xFFD9D4C8);
+		String name = white ? game.whiteName() : game.blackName();
+		boolean taken = white ? game.white() != null : game.black() != null;
+		String label = taken ? name : Texts.t("menu.free").getString();
+		g.text(font, ChessGui.fit(font, label, w - 12), x + 10, y, toMove ? 0xFFFFFFFF : 0xFFB8B8B8, true);
+		ChessGui.captured(g, font, game, white, x, y + 10, 12, w);
+	}
+
+	private void drawMoveList(GuiGraphicsExtractor g, List<String> moves, int x, int top, int w, int bottom) {
+		int rows = (moves.size() + 1) / 2;
+		int visible = Math.max(1, (bottom - top - 2) / ROW);
+		int maxScroll = Math.max(0, rows - visible);
+		if (moves.size() != lastMoveCount) {
+			lastMoveCount = moves.size();
+			if (followLatest) moveScroll = maxScroll;
+		}
+		moveScroll = Math.max(0, Math.min(maxScroll, moveScroll));
+		if (moveScroll == maxScroll) followLatest = true;
+		if (rows == 0) {
+			g.text(font, Texts.t("sidebar.no_moves"), x, top + 2, 0xFF808080, false);
+			return;
+		}
+		for (int i = 0; i < visible && moveScroll + i < rows; i++) {
+			int r = moveScroll + i;
+			int yy = top + 2 + i * ROW;
+			boolean lastRow = r == rows - 1;
+			g.text(font, (r + 1) + ".", x, yy, 0xFF909090, false);
+			String wm = moves.get(r * 2);
+			g.text(font, wm, x + 22, yy, lastRow && moves.size() % 2 == 1 ? 0xFFFFFFFF : 0xFFD0D0D0, false);
+			if (r * 2 + 1 < moves.size()) {
+				g.text(font, moves.get(r * 2 + 1), x + 22 + (w - 26) / 2, yy, lastRow ? 0xFFFFFFFF : 0xFFD0D0D0, false);
+			}
+		}
+		// Scrollbalken
+		if (maxScroll > 0) {
+			int h = bottom - top;
+			int barH = Math.max(6, h * visible / rows);
+			int barY = top + (h - barH) * moveScroll / maxScroll;
+			g.fill(x + w, barY, x + w + 2, barY + barH, 0xFFA0A0A0);
+		}
+	}
+
+	@Override
+	public void removed() {
+		MiniBoardView.close();
+		super.removed();
 	}
 
 	@Override
 	public boolean isPauseScreen() {
 		return false;
-	}
-
-	@Override
-	public void removed() {
-		super.removed();
-		MiniBoardView.close();
 	}
 }

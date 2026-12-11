@@ -43,7 +43,12 @@ public class ChessMenuScreen extends Screen {
 		boolean inTeam = game.isPlayer(me);
 		if (running && inTeam) {
 			addRenderableWidget(Button.builder(Texts.t("menu.resign"), b -> send(Payloads.ACTION_RESIGN))
-					.bounds(x, y + 24, w, 20).build());
+					.bounds(x, y + 24, w / 2 - 2, 20).build());
+			int mySide = game.isWhite(me) && game.isBlack(me) ? 0 : game.isWhite(me) ? 1 : 2;
+			boolean opponentOffers = game.drawOffer() != 0 && game.drawOffer() != mySide;
+			Button draw = addRenderableWidget(Button.builder(Texts.t(opponentOffers ? "menu.accept_draw" : "menu.offer_draw"),
+					b -> send(Payloads.ACTION_OFFER_DRAW)).bounds(x + w / 2 + 2, y + 24, w / 2 - 2, 20).build());
+			draw.active = game.drawOffer() != mySide || mySide == 0;
 		} else {
 			Button leave = addRenderableWidget(Button.builder(Texts.t("menu.leave_team"), b -> send(Payloads.ACTION_LEAVE))
 					.bounds(x, y + 24, w, 20).build());

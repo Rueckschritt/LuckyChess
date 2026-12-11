@@ -38,6 +38,17 @@ public final class Piece {
 		return white ? type : type | BLACK;
 	}
 
+	/** Üblicher Materialwert eines Figurtyps (König 0). */
+	public static int value(int type) {
+		return switch (type) {
+			case PAWN -> 1;
+			case KNIGHT, BISHOP -> 3;
+			case ROOK -> 5;
+			case QUEEN -> 9;
+			default -> 0;
+		};
+	}
+
 	/** FEN-Buchstabe (Großbuchstabe = Weiß). */
 	public static char fenChar(int piece) {
 		char c = switch (type(piece)) {

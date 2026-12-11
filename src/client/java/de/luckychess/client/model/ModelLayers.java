@@ -25,6 +25,8 @@ public final class ModelLayers {
 	public static final ModelLayerLocation KING = layer("king");
 	/** Flache Platte für Feld-Markierungen auf dem Mini-Brett. */
 	public static final ModelLayerLocation TILE = layer("tile");
+	/** Rahmen am Feldrand (für die leuchtenden Feld-Markierungen). */
+	public static final ModelLayerLocation FRAME = layer("frame");
 
 	/** Einfarbige Textur der Figuren; die Farbe (Weiß/Schwarz) kommt per Tönung dazu. */
 	public static final Identifier PIECE_TEXTURE = LuckyChess.id("textures/entity/chess_piece.png");
@@ -41,11 +43,23 @@ public final class ModelLayers {
 		ModelLayerRegistry.registerModelLayer(QUEEN, PieceModels::queen);
 		ModelLayerRegistry.registerModelLayer(KING, PieceModels::king);
 		ModelLayerRegistry.registerModelLayer(TILE, ModelLayers::tile);
+		ModelLayerRegistry.registerModelLayer(FRAME, ModelLayers::frame);
 	}
 
 	private static LayerDefinition tile() {
 		MeshDefinition mesh = new MeshDefinition();
 		mesh.getRoot().addOrReplaceChild("tile", CubeListBuilder.create().texOffs(0, 0).addBox(-8f, 0f, -8f, 16f, 1f, 16f), PartPose.ZERO);
+		return LayerDefinition.create(mesh, PieceModels.TEX_SIZE, PieceModels.TEX_SIZE);
+	}
+
+	private static LayerDefinition frame() {
+		MeshDefinition mesh = new MeshDefinition();
+		float w = 1.5f; // Rahmenbreite in Pixeln (bei 16 Pixeln pro Feld)
+		mesh.getRoot().addOrReplaceChild("frame", CubeListBuilder.create().texOffs(0, 0)
+				.addBox(-8f, 0f, -8f, 16f, 1f, w)
+				.addBox(-8f, 0f, 8f - w, 16f, 1f, w)
+				.addBox(-8f, 0f, -8f + w, w, 1f, 16f - 2 * w)
+				.addBox(8f - w, 0f, -8f + w, w, 1f, 16f - 2 * w), PartPose.ZERO);
 		return LayerDefinition.create(mesh, PieceModels.TEX_SIZE, PieceModels.TEX_SIZE);
 	}
 

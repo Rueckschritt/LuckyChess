@@ -18,6 +18,7 @@ public final class Payloads {
 	public static final int ACTION_LEAVE = 2;
 	public static final int ACTION_RESIGN = 3;
 	public static final int ACTION_RESTART = 4;
+	public static final int ACTION_OFFER_DRAW = 5;
 
 	// ===== Server -> Client ================================================
 
@@ -53,6 +54,39 @@ public final class Payloads {
 
 		@Override
 		public Type<OpenMiniView> type() {
+			return TYPE;
+		}
+	}
+
+	/**
+	 * Zustand eines großen Brettes für Spieler in der Nähe: Lage, Spielstand und die
+	 * eigene Auswahl des Empfängers. Daraus zeichnet der Client die Feld-Markierungen
+	 * (keine Partikel). Wird nur bei Änderungen geschickt.
+	 */
+	public record BigBoardSync(BlockPos origin, int fileDir, int rankDir, CompoundTag game, int selected) implements CustomPacketPayload {
+		public static final Type<BigBoardSync> TYPE = new Type<>(LuckyChess.id("big_board_sync"));
+		public static final StreamCodec<ByteBuf, BigBoardSync> CODEC = StreamCodec.composite(
+				BlockPos.STREAM_CODEC, BigBoardSync::origin,
+				ByteBufCodecs.VAR_INT, BigBoardSync::fileDir,
+				ByteBufCodecs.VAR_INT, BigBoardSync::rankDir,
+				ByteBufCodecs.COMPOUND_TAG, BigBoardSync::game,
+				ByteBufCodecs.VAR_INT, BigBoardSync::selected,
+				BigBoardSync::new);
+
+		@Override
+		public Type<BigBoardSync> type() {
+			return TYPE;
+		}
+	}
+
+	/** Großes Brett ist weg oder der Spieler ist zu weit entfernt. */
+	public record BigBoardRemove(BlockPos origin) implements CustomPacketPayload {
+		public static final Type<BigBoardRemove> TYPE = new Type<>(LuckyChess.id("big_board_remove"));
+		public static final StreamCodec<ByteBuf, BigBoardRemove> CODEC = StreamCodec.composite(
+				BlockPos.STREAM_CODEC, BigBoardRemove::origin, BigBoardRemove::new);
+
+		@Override
+		public Type<BigBoardRemove> type() {
 			return TYPE;
 		}
 	}

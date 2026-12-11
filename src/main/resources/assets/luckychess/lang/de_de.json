@@ -1,7 +1,6 @@
 {
 	"block.luckychess.mini_chessboard": "Mini-Schachbrett",
 	"entity.luckychess.chess_piece": "Schachfigur",
-
 	"luckychess.prefix": "[Schach]",
 	"luckychess.color.white": "Weiß",
 	"luckychess.color.black": "Schwarz",
@@ -12,7 +11,6 @@
 	"luckychess.piece.queen": "Dame",
 	"luckychess.piece.king": "König",
 	"luckychess.piece.unknown": "?",
-
 	"luckychess.menu.title": "Schach",
 	"luckychess.menu.join_white": "Weiß beitreten",
 	"luckychess.menu.join_black": "Schwarz beitreten",
@@ -23,31 +21,25 @@
 	"luckychess.menu.white_player": "Weiß: %s",
 	"luckychess.menu.black_player": "Schwarz: %s",
 	"luckychess.menu.free": "(frei)",
-
 	"luckychess.mini.title": "Mini-Schach",
-	"luckychess.mini.flip": "Brett drehen",
 	"luckychess.mini.exit": "Verlassen",
-	"luckychess.mini.help": "Linksklick: Figur wählen, dann Zielfeld · Mausrad: Zoom · ESC/Shift: zurück",
+	"luckychess.mini.help": "Linksklick: Figur, dann Zielfeld. Mausrad: Zoom. ESC/Shift: zurück",
 	"luckychess.mini.join_first": "Tritt zuerst links einem Team bei.",
 	"luckychess.mini.ended": "%s Starte links neu.",
 	"luckychess.mini.spectator": "Du schaust nur zu.",
-
 	"luckychess.promotion.title": "Bauernumwandlung",
 	"luckychess.promotion.choose": "Bauernumwandlung – wähle eine Figur (%s)",
 	"luckychess.promotion.choose_esc": "Bauernumwandlung – wähle eine Figur (ESC = abbrechen)",
-
 	"luckychess.status.waiting": "Warte auf Spieler …",
 	"luckychess.status.turn": "%s ist am Zug",
 	"luckychess.status.turn_check": "%s ist am Zug – Schach!",
 	"luckychess.status.your_turn": "%s – du bist dran!",
-
 	"luckychess.result.checkmate": "Schachmatt – %s gewinnt!",
 	"luckychess.result.resign": "%s gibt auf – %s gewinnt!",
 	"luckychess.result.stalemate": "Patt – Unentschieden!",
 	"luckychess.result.fifty": "Remis – 50 Züge ohne Bauernzug oder Schlagen.",
 	"luckychess.result.material": "Remis – zu wenig Material zum Mattsetzen.",
 	"luckychess.result.over": "Das Spiel ist vorbei.",
-
 	"luckychess.chat.board_detected": "Schachbrett erkannt! Rechtsklick auf eine Figur oder das Brett, um einem Team beizutreten.",
 	"luckychess.chat.board_destroyed": "Das Schachbrett wurde zerstört – das Spiel ist beendet.",
 	"luckychess.chat.check": "Schach!",
@@ -56,7 +48,6 @@
 	"luckychess.chat.start": "Das Spiel beginnt! Weiß ist am Zug.",
 	"luckychess.chat.left": "%s hat das Team verlassen.",
 	"luckychess.chat.restarted": "%s hat das Spiel neu gestartet.",
-
 	"luckychess.msg.wait_opponent": "Warte auf einen Gegner …",
 	"luckychess.msg.already": "Du spielst bereits %s.",
 	"luckychess.msg.taken": "%s ist schon besetzt.",
@@ -69,12 +60,22 @@
 	"luckychess.msg.select_first": "Wähle zuerst eine deiner Figuren aus.",
 	"luckychess.msg.too_far": "Du bist zu weit vom Brett entfernt.",
 	"luckychess.msg.too_far_mini": "Du bist zu weit vom Mini-Schachbrett entfernt.",
-
 	"luckychess.error.not_started": "Das Spiel hat noch nicht begonnen – es fehlen Spieler.",
 	"luckychess.error.game_over": "Das Spiel ist vorbei. Starte es im Menü neu.",
 	"luckychess.error.invalid_square": "Ungültiges Feld.",
 	"luckychess.error.not_your_turn": "%s ist am Zug.",
 	"luckychess.error.not_your_piece": "Das ist nicht deine Figur.",
 	"luckychess.error.invalid_promotion": "Ungültige Umwandlung.",
-	"luckychess.error.illegal_move": "Dieser Zug ist nicht erlaubt."
+	"luckychess.error.illegal_move": "Dieser Zug ist nicht erlaubt.",
+	"luckychess.menu.offer_draw": "Remis anbieten",
+	"luckychess.menu.accept_draw": "Remis annehmen",
+	"luckychess.mini.view_2d": "2D-Ansicht",
+	"luckychess.mini.view_3d": "3D-Ansicht",
+	"luckychess.sidebar.moves": "Züge",
+	"luckychess.sidebar.no_moves": "Noch keine Züge",
+	"luckychess.sidebar.draw_offer": "%s bietet Remis an.",
+	"luckychess.result.agreed": "Remis durch Einigung.",
+	"luckychess.chat.draw_offered": "%s bietet Remis an. Im Menü annehmen.",
+	"luckychess.msg.draw_already": "Du hast schon Remis angeboten.",
+	"luckychess.msg.draw_invalid": "Remis geht nur während eines laufenden Spiels."
 }

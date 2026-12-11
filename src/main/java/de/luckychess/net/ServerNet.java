@@ -15,6 +15,8 @@ public final class ServerNet {
 		PayloadTypeRegistry.clientboundPlay().register(Payloads.OpenMenu.TYPE, Payloads.OpenMenu.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Payloads.OpenPromotion.TYPE, Payloads.OpenPromotion.CODEC);
 		PayloadTypeRegistry.clientboundPlay().register(Payloads.OpenMiniView.TYPE, Payloads.OpenMiniView.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Payloads.BigBoardSync.TYPE, Payloads.BigBoardSync.CODEC);
+		PayloadTypeRegistry.clientboundPlay().register(Payloads.BigBoardRemove.TYPE, Payloads.BigBoardRemove.CODEC);
 		// Client -> Server
 		PayloadTypeRegistry.serverboundPlay().register(Payloads.MenuAction.TYPE, Payloads.MenuAction.CODEC);
 		PayloadTypeRegistry.serverboundPlay().register(Payloads.Promote.TYPE, Payloads.Promote.CODEC);

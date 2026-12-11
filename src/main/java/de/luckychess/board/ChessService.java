@@ -142,6 +142,22 @@ public final class ChessService {
 				}
 				return false;
 			}
+			case Payloads.ACTION_OFFER_DRAW -> {
+				switch (game.offerDraw(id)) {
+					case OFFERED -> {
+						chat(level, game, center, prefix().append(Texts.t("chat.draw_offered", name).withStyle(ChatFormatting.AQUA)));
+						return true;
+					}
+					case ACCEPTED -> {
+						chat(level, game, center, prefix().append(game.result().copy().withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)));
+						level.playSound(null, center.x, center.y, center.z, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1.0f, 1.0f);
+						return true;
+					}
+					case ALREADY -> actionbar(player, Texts.t("msg.draw_already"), ChatFormatting.GRAY);
+					case INVALID -> actionbar(player, Texts.t("msg.draw_invalid"), ChatFormatting.RED);
+				}
+				return false;
+			}
 			case Payloads.ACTION_RESTART -> {
 				// Neu starten dürfen die beiden Spieler – oder jeder, solange niemand spielt
 				boolean nobody = game.white() == null && game.black() == null;

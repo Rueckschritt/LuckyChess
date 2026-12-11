@@ -28,7 +28,8 @@ for c in range(8):
     for r in range(8):
         # a1 liegt bei Ausrichtung "Norden" oben rechts und ist dunkel
         dark = (c + r) % 2 == 1
-        base = (52, 48, 46) if dark else (236, 228, 210)
+        # mittlere Holztöne: schwarze UND weiße Figuren heben sich gut ab
+        base = (150, 110, 72) if dark else (232, 220, 190)
         for x in range(4 + c * 7, 4 + c * 7 + 7):
             for y in range(4 + r * 7, 4 + r * 7 + 7):
                 n = rnd.randint(-5, 5)

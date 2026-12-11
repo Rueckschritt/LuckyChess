@@ -1,7 +1,6 @@
 {
 	"block.luckychess.mini_chessboard": "Mini Chessboard",
 	"entity.luckychess.chess_piece": "Chess Piece",
-
 	"luckychess.prefix": "[Chess]",
 	"luckychess.color.white": "White",
 	"luckychess.color.black": "Black",
@@ -12,7 +11,6 @@
 	"luckychess.piece.queen": "Queen",
 	"luckychess.piece.king": "King",
 	"luckychess.piece.unknown": "?",
-
 	"luckychess.menu.title": "Chess",
 	"luckychess.menu.join_white": "Join White",
 	"luckychess.menu.join_black": "Join Black",
@@ -23,31 +21,25 @@
 	"luckychess.menu.white_player": "White: %s",
 	"luckychess.menu.black_player": "Black: %s",
 	"luckychess.menu.free": "(open)",
-
 	"luckychess.mini.title": "Mini Chess",
-	"luckychess.mini.flip": "Flip Board",
 	"luckychess.mini.exit": "Exit",
-	"luckychess.mini.help": "Left-click: select a piece, then a square · Mouse wheel: zoom · ESC/Shift: back",
+	"luckychess.mini.help": "Left-click: piece, then target square. Wheel: zoom. ESC/Shift: back",
 	"luckychess.mini.join_first": "Join a team on the left first.",
 	"luckychess.mini.ended": "%s Restart on the left.",
 	"luckychess.mini.spectator": "You are only watching.",
-
 	"luckychess.promotion.title": "Pawn Promotion",
 	"luckychess.promotion.choose": "Pawn promotion – choose a piece (%s)",
 	"luckychess.promotion.choose_esc": "Pawn promotion – choose a piece (ESC = cancel)",
-
 	"luckychess.status.waiting": "Waiting for players …",
 	"luckychess.status.turn": "%s to move",
 	"luckychess.status.turn_check": "%s to move – check!",
 	"luckychess.status.your_turn": "%s – your turn!",
-
 	"luckychess.result.checkmate": "Checkmate – %s wins!",
 	"luckychess.result.resign": "%s resigns – %s wins!",
 	"luckychess.result.stalemate": "Stalemate – draw!",
 	"luckychess.result.fifty": "Draw – 50 moves without a pawn move or capture.",
 	"luckychess.result.material": "Draw – not enough material to checkmate.",
 	"luckychess.result.over": "The game is over.",
-
 	"luckychess.chat.board_detected": "Chessboard detected! Right-click a piece or the board to join a team.",
 	"luckychess.chat.board_destroyed": "The chessboard was destroyed – the game has ended.",
 	"luckychess.chat.check": "Check!",
@@ -56,7 +48,6 @@
 	"luckychess.chat.start": "The game begins! White moves first.",
 	"luckychess.chat.left": "%s left the team.",
 	"luckychess.chat.restarted": "%s restarted the game.",
-
 	"luckychess.msg.wait_opponent": "Waiting for an opponent …",
 	"luckychess.msg.already": "You are already playing %s.",
 	"luckychess.msg.taken": "%s is already taken.",
@@ -69,12 +60,22 @@
 	"luckychess.msg.select_first": "Select one of your pieces first.",
 	"luckychess.msg.too_far": "You are too far away from the board.",
 	"luckychess.msg.too_far_mini": "You are too far away from the Mini Chessboard.",
-
 	"luckychess.error.not_started": "The game hasn't started yet – players are missing.",
 	"luckychess.error.game_over": "The game is over. Restart it in the menu.",
 	"luckychess.error.invalid_square": "Invalid square.",
 	"luckychess.error.not_your_turn": "%s to move.",
 	"luckychess.error.not_your_piece": "That is not your piece.",
 	"luckychess.error.invalid_promotion": "Invalid promotion.",
-	"luckychess.error.illegal_move": "This move is not allowed."
+	"luckychess.error.illegal_move": "This move is not allowed.",
+	"luckychess.menu.offer_draw": "Offer Draw",
+	"luckychess.menu.accept_draw": "Accept Draw",
+	"luckychess.mini.view_2d": "2D View",
+	"luckychess.mini.view_3d": "3D View",
+	"luckychess.sidebar.moves": "Moves",
+	"luckychess.sidebar.no_moves": "No moves yet",
+	"luckychess.sidebar.draw_offer": "%s offers a draw.",
+	"luckychess.result.agreed": "Draw by agreement.",
+	"luckychess.chat.draw_offered": "%s offers a draw. Accept it in the menu.",
+	"luckychess.msg.draw_already": "You have already offered a draw.",
+	"luckychess.msg.draw_invalid": "A draw can only be offered during a running game."
 }

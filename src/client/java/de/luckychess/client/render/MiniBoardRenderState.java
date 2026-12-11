@@ -7,8 +7,8 @@ import net.minecraft.world.phys.Vec3;
 public class MiniBoardRenderState extends BlockEntityRenderState {
 	public final int[] pieces = new int[64];
 	/** Mittelpunkt jedes Feldes relativ zur Block-Ecke. */
-	public final Vec3[] centers = new Vec3[64];
+	public Vec3[] centers;
 	public float whiteYaw;
-	/** Farbige Markierung je Feld (ARGB, 0 = keine). */
+	/** Markierung je Feld (siehe {@link Highlights}). */
 	public final int[] highlight = new int[64];
 }

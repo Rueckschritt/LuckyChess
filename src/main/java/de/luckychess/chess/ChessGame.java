@@ -1,5 +1,8 @@
 package de.luckychess.chess;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import de.luckychess.text.Texts;
@@ -34,6 +37,12 @@ public final class ChessGame {
 	/** Bei Matt/Aufgabe: hat Weiß gewonnen? */
 	private boolean winnerWhite;
 	private int lastFrom = -1;
+	/** Bisherige Züge in Kurznotation (e4, Nf3, …). */
+	private final List<String> moves = new ArrayList<>();
+	/** Geschlagene Figuren als FEN-Buchstaben in Reihenfolge (Großbuchstabe = weiße Figur). */
+	private final StringBuilder captured = new StringBuilder();
+	/** Offenes Remis-Angebot: 0 = keins, 1 = von Weiß, 2 = von Schwarz. */
+	private int drawOffer;
 	private int lastTo = -1;
 
 	// ------------------------------------------------------------------
@@ -68,12 +77,30 @@ public final class ChessGame {
 	public Component result() {
 		return switch (result) {
 			case "checkmate" -> Texts.t("result.checkmate", Texts.color(winnerWhite));
+			case "agreed" -> Texts.t("result.agreed");
 			case "resign" -> Texts.t("result.resign", Texts.color(!winnerWhite), Texts.color(winnerWhite));
 			case "stalemate" -> Texts.t("result.stalemate");
 			case "fifty" -> Texts.t("result.fifty");
 			case "material" -> Texts.t("result.material");
 			default -> Texts.t("result.over");
 		};
+	}
+
+	/** Zugliste in Kurznotation (nur lesen). */
+	public List<String> moves() {
+		return Collections.unmodifiableList(moves);
+	}
+
+	/** Geschlagene Figuren (Figur-Codes wie in {@link Piece}), in der Reihenfolge des Schlagens. */
+	public List<Integer> capturedPieces() {
+		List<Integer> out = new ArrayList<>(captured.length());
+		for (int i = 0; i < captured.length(); i++) out.add(Piece.fromFenChar(captured.charAt(i)));
+		return out;
+	}
+
+	/** 0 = kein Remis-Angebot, 1 = Weiß bietet an, 2 = Schwarz bietet an. */
+	public int drawOffer() {
+		return drawOffer;
 	}
 
 	public int lastFrom() {
@@ -168,10 +195,39 @@ public final class ChessGame {
 		return true;
 	}
 
+	/** Ergebnis eines Remis-Angebots. */
+	public enum DrawResult { OFFERED, ACCEPTED, ALREADY, INVALID }
+
+	/**
+	 * Spieler bietet Remis an bzw. nimmt das Angebot des Gegners an. Spielt jemand
+	 * beide Farben, endet das Spiel sofort mit Remis.
+	 */
+	public DrawResult offerDraw(UUID id) {
+		if (phase != Phase.RUNNING || !isPlayer(id)) return DrawResult.INVALID;
+		int side;
+		if (isWhite(id) && isBlack(id)) {
+			side = 0;
+		} else {
+			side = isWhite(id) ? 1 : 2;
+		}
+		if (side == 0 || (drawOffer != 0 && drawOffer != side)) {
+			phase = Phase.ENDED;
+			result = "agreed";
+			drawOffer = 0;
+			return DrawResult.ACCEPTED;
+		}
+		if (drawOffer == side) return DrawResult.ALREADY;
+		drawOffer = side;
+		return DrawResult.OFFERED;
+	}
+
 	/** Neues Spiel mit denselben Teams. */
 	public void restart() {
 		board = ChessBoard.start();
 		result = "";
+		moves.clear();
+		captured.setLength(0);
+		drawOffer = 0;
 		lastFrom = -1;
 		lastTo = -1;
 		phase = white != null && black != null ? Phase.RUNNING : Phase.WAITING;
@@ -213,7 +269,12 @@ public final class ChessGame {
 		if (move == null) return MoveOutcome.fail(Texts.t("error.illegal_move"));
 
 		int captured = board.capturedSquare(move);
+		String san = board.toSan(move);
+		int victim = captured >= 0 ? board.get(captured) : Piece.EMPTY;
 		board.applyUnchecked(move);
+		moves.add(san);
+		if (victim != Piece.EMPTY) this.captured.append(Piece.fenChar(victim));
+		drawOffer = 0; // ein Zug lehnt ein offenes Angebot ab
 		lastFrom = move.from();
 		lastTo = move.to();
 
@@ -268,6 +329,9 @@ public final class ChessGame {
 		tag.putBoolean("winnerWhite", winnerWhite);
 		tag.putInt("lastFrom", lastFrom);
 		tag.putInt("lastTo", lastTo);
+		tag.putString("moves", String.join(" ", moves));
+		tag.putString("captured", captured.toString());
+		tag.putInt("drawOffer", drawOffer);
 		return tag;
 	}
 
@@ -287,6 +351,10 @@ public final class ChessGame {
 		g.winnerWhite = tag.getBooleanOr("winnerWhite", false);
 		g.lastFrom = tag.getIntOr("lastFrom", -1);
 		g.lastTo = tag.getIntOr("lastTo", -1);
+		String mv = tag.getStringOr("moves", "");
+		if (!mv.isBlank()) Collections.addAll(g.moves, mv.trim().split(" "));
+		g.captured.append(tag.getStringOr("captured", ""));
+		g.drawOffer = tag.getIntOr("drawOffer", 0);
 		return g;
 	}
 

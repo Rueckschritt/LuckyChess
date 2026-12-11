@@ -3,6 +3,7 @@ package de.luckychess.board;
 import de.luckychess.text.Texts;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -23,9 +24,8 @@ import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -49,9 +49,8 @@ public final class BoardManager {
 	/** Maximale Entfernung zum Brett für Aktionen aus Menüs. */
 	private static final double MAX_DISTANCE = 20;
 
-	private static final DustParticleOptions GREEN = new DustParticleOptions(0x33FF55, 1.3f);
-	private static final DustParticleOptions RED = new DustParticleOptions(0xFF4433, 1.3f);
-	private static final DustParticleOptions YELLOW = new DustParticleOptions(0xFFDD33, 1.3f);
+	/** Spieler in diesem Umkreis bekommen den Brett-Zustand für die Feld-Markierungen. */
+	private static final double WATCH_RANGE = 64;
 
 	public static void init() {
 		ServerTickEvents.END_LEVEL_TICK.register(BoardManager::tick);
@@ -147,6 +146,7 @@ public final class BoardManager {
 		if (best == null) return;
 		storage.add(best);
 		reconcile(level, best);
+		updateWatchers(level, best);
 
 		// Effekte: Partikel über dem ganzen Brett und ein Sound
 		Vec3 c = best.center();
@@ -164,6 +164,11 @@ public final class BoardManager {
 		if (board.isRemoved()) return;
 		board.markRemoved();
 		BoardStorage.get(level).remove(board);
+		for (UUID id : board.watchers) {
+			ServerPlayer p = level.getServer().getPlayerList().getPlayer(id);
+			if (p != null) ServerPlayNetworking.send(p, new Payloads.BigBoardRemove(board.origin()));
+		}
+		board.watchers.clear();
 		for (int sq = 0; sq < 64; sq++) {
 			ChessPieceEntity e = board.pieces[sq];
 			if (e != null && !e.isRemoved()) {
@@ -259,20 +264,21 @@ public final class BoardManager {
 		if (board.hasOwnPiece(sq, whiteTurn)) {
 			if (sel != null && sel == sq) {
 				board.selected.remove(id);
+				syncTo(board, player);
 				ChessService.actionbar(player, Texts.t("msg.deselected"), ChatFormatting.GRAY);
 				return;
 			}
 			List<Move> moves = game.board().legalMovesFrom(sq);
 			if (moves.isEmpty()) {
 				ChessService.actionbar(player, Texts.t("msg.cannot_move", Texts.piece(Piece.type(game.board().get(sq))), Move.name(sq)), ChatFormatting.RED);
-				board.selected.remove(id);
+				if (board.selected.remove(id) != null) syncTo(board, player);
 				return;
 			}
 			board.selected.put(id, sq);
+			syncTo(board, player);
 			Vec3 s = board.pieceSpot(sq);
 			level.playSound(null, s.x, s.y, s.z, SoundEvents.UI_BUTTON_CLICK, SoundSource.PLAYERS, 0.4f, 1.6f);
 			ChessService.actionbar(player, Texts.t("msg.selected", Texts.piece(Piece.type(game.board().get(sq))), Move.name(sq)), ChatFormatting.GREEN);
-			showSelection(level, board, player, sq);
 			return;
 		}
 		if (sel == null) {
@@ -313,6 +319,7 @@ public final class BoardManager {
 			board.pendingPromotion.clear();
 			BoardStorage.get(level).setDirty();
 			reconcile(level, board);
+			markChanged(board);
 		}
 	}
 
@@ -351,6 +358,7 @@ public final class BoardManager {
 
 		BoardStorage.get(level).setDirty();
 		reconcile(level, board);
+		markChanged(board);
 		ChessService.afterMove(level, game, out, board.center());
 	}
 
@@ -377,35 +385,64 @@ public final class BoardManager {
 				destroy(level, board);
 				continue;
 			}
-			if (time % 10 == 0) reconcile(level, board);
-			if (time % 6 == 0) {
-				for (Map.Entry<UUID, Integer> e : board.selected.entrySet()) {
-					ServerPlayer p = level.getServer().getPlayerList().getPlayer(e.getKey());
-					if (p != null && p.level() == level) showSelection(level, board, p, e.getValue());
-				}
+			// Nur zur Sicherheit (z. B. /kill): Figuren selten abgleichen – bei Zügen passiert es sofort
+			if (time % 40 == 0) reconcile(level, board);
+			if (time % 20 == 5) updateWatchers(level, board);
+			flush(level, board);
+		}
+	}
+
+	// ======================================================================
+	// Zustand an die Clients (für die Feld-Markierungen)
+	// ======================================================================
+
+	/** Spielstand geändert: wird am Ende des Ticks einmal an alle Beobachter geschickt. */
+	static void markChanged(BigBoard board) {
+		board.syncDirty = true;
+	}
+
+	private static Payloads.BigBoardSync syncPacket(BigBoard board, CompoundTag gameTag, UUID viewer) {
+		Integer sel = board.selected.get(viewer);
+		return new Payloads.BigBoardSync(board.origin(), board.fileDir().get3DDataValue(), board.rankDir().get3DDataValue(),
+				gameTag, sel == null ? -1 : sel);
+	}
+
+	/** Schickt einem Spieler sofort den Zustand (z. B. nach Änderung seiner Auswahl). */
+	private static void syncTo(BigBoard board, ServerPlayer player) {
+		if (!board.watchers.contains(player.getUUID())) return;
+		ServerPlayNetworking.send(player, syncPacket(board, board.game().toTag(), player.getUUID()));
+	}
+
+	private static void flush(ServerLevel level, BigBoard board) {
+		if (!board.syncDirty) return;
+		board.syncDirty = false;
+		CompoundTag tag = board.game().toTag();
+		for (UUID id : board.watchers) {
+			ServerPlayer p = level.getServer().getPlayerList().getPlayer(id);
+			if (p != null) ServerPlayNetworking.send(p, syncPacket(board, tag, id));
+		}
+	}
+
+	/** Wer ist in der Nähe? Neue Beobachter bekommen den Zustand, weggegangene ein "entfernen". */
+	private static void updateWatchers(ServerLevel level, BigBoard board) {
+		Vec3 c = board.center();
+		Set<UUID> near = new HashSet<>();
+		CompoundTag tag = null;
+		for (ServerPlayer p : level.players()) {
+			if (p.position().distanceToSqr(c) > WATCH_RANGE * WATCH_RANGE) continue;
+			near.add(p.getUUID());
+			if (board.watchers.add(p.getUUID())) {
+				if (tag == null) tag = board.game().toTag();
+				ServerPlayNetworking.send(p, syncPacket(board, tag, p.getUUID()));
 			}
 		}
-	}
-
-	/** Markiert die gewählte Figur (gelb) und erlaubte Zielfelder (grün, Schlagen rot) – nur für diesen Spieler. */
-	private static void showSelection(ServerLevel level, BigBoard board, ServerPlayer player, int sq) {
-		Vec3 s = board.pieceSpot(sq);
-		ring(level, player, YELLOW, s);
-		Set<Integer> targets = new HashSet<>();
-		for (Move m : board.game().board().legalMovesFrom(sq)) {
-			if (!targets.add(m.to())) continue;
-			boolean capture = board.game().board().get(m.to()) != Piece.EMPTY || m.isEnPassant();
-			ring(level, player, capture ? RED : GREEN, board.pieceSpot(m.to()));
+		for (Iterator<UUID> it = board.watchers.iterator(); it.hasNext(); ) {
+			UUID id = it.next();
+			if (near.contains(id)) continue;
+			it.remove();
+			board.selected.remove(id);
+			ServerPlayer p = level.getServer().getPlayerList().getPlayer(id);
+			if (p != null) ServerPlayNetworking.send(p, new Payloads.BigBoardRemove(board.origin()));
 		}
-	}
-
-	private static void ring(ServerLevel level, ServerPlayer player, DustParticleOptions dust, Vec3 c) {
-		double y = c.y + 0.08;
-		for (int i = 0; i < 4; i++) {
-			double ox = (i & 1) == 0 ? -0.3 : 0.3;
-			double oz = (i & 2) == 0 ? -0.3 : 0.3;
-			level.sendParticles(player, dust, true, false, c.x + ox, y, c.z + oz, 1, 0, 0, 0, 0);
-		}
-		level.sendParticles(player, dust, true, false, c.x, y, c.z, 1, 0, 0, 0, 0);
 	}
 }

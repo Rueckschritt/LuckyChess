@@ -6,4 +6,6 @@ import net.minecraft.client.renderer.entity.state.EntityRenderState;
 public class ChessPieceRenderState extends EntityRenderState {
 	public int piece;
 	public float yaw;
+	/** Diese Figur ist vom eigenen Spieler ausgewählt -> gelbe Umrandung. */
+	public boolean selected;
 }

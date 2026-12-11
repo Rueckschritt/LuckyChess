@@ -31,7 +31,7 @@ public abstract class CameraMixin {
 		if (MiniBoardView.isActive()) {
 			setRotation(MiniBoardView.yaw(), MiniBoardView.pitch());
 			setPosition(MiniBoardView.cameraPos());
-			// "losgelöste" Kamera: keine Hand im Bild, eigener Spieler sichtbar
+			// "losgelöste" Kamera: keine Hand im Bild (den eigenen Spieler blendet EntityRenderDispatcherMixin aus)
 			detached = true;
 		}
 	}

@@ -1,9 +1,13 @@
 package de.luckychess.client.view;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import de.luckychess.block.MiniChessboardBlock;
+import de.luckychess.client.ClientConfig;
 import de.luckychess.block.MiniChessboardBlockEntity;
 import de.luckychess.chess.ChessGame;
 import de.luckychess.chess.Move;
@@ -38,9 +42,13 @@ public final class MiniBoardView {
 	public static final double SQUARE = 14.0 / 16.0 / 8.0;
 
 	private static BlockPos pos;
-	private static boolean fromWhite = true;
-	private static float distance = 1.3f;
+	/** Zoom per Mausrad (1 = automatisch passend). */
+	private static float zoom = 1f;
 	private static boolean hudWasHidden;
+	/** Anteil der Bildschirmbreite, den die Seitenleisten links und rechts je belegen. */
+	private static float panelFraction = 0f;
+	private static float fitKey = Float.NaN;
+	private static float fitDistance = 1.3f;
 
 	/** Gewählte Figur (oder -1) und ihre erlaubten Züge. */
 	public static int selected = -1;
@@ -60,14 +68,14 @@ public final class MiniBoardView {
 		return pos;
 	}
 
-	public static void open(BlockPos p, boolean viewAsWhite) {
+	public static void open(BlockPos p) {
 		Minecraft mc = Minecraft.getInstance();
 		pos = p.immutable();
-		fromWhite = viewAsWhite;
 		selected = -1;
 		selectedMoves.clear();
 		hovered = -1;
-		// HUD (Hotbar, Fadenkreuz) während der Draufsicht ausblenden
+		zoom = 1f;
+		// HUD (Hotbar, Fadenkreuz, Statusleisten) während der Draufsicht ausblenden
 		hudWasHidden = mc.gui.hud.isHidden();
 		if (!hudWasHidden) mc.gui.hud.toggle();
 	}
@@ -82,12 +90,35 @@ public final class MiniBoardView {
 		hovered = -1;
 	}
 
-	public static void flipSide() {
-		fromWhite = !fromWhite;
+	/** 2D-Ansicht (flaches Brett mit Symbolen) statt 3D? Wird gespeichert. */
+	public static boolean is2D() {
+		return ClientConfig.view2d();
+	}
+
+	public static void set2D(boolean value) {
+		ClientConfig.setView2d(value);
+		hovered = -1;
+	}
+
+	/**
+	 * Von welcher Seite wird geschaut? Wer nur Schwarz spielt, sieht das Brett
+	 * gedreht (Schwarz unten). Weiß, beide Farben und Zuschauer sehen Weiß unten.
+	 */
+	public static boolean viewAsWhite() {
+		ChessGame game = game();
+		Minecraft mc = Minecraft.getInstance();
+		if (game == null || mc.player == null) return true;
+		UUID me = mc.player.getUUID();
+		return !(game.isBlack(me) && !game.isWhite(me));
 	}
 
 	public static void zoom(double amount) {
-		distance = (float) Math.max(0.6, Math.min(2.2, distance - amount * 0.08));
+		zoom = (float) Math.max(0.6, Math.min(1.8, zoom - amount * 0.08));
+	}
+
+	/** Die Seitenleisten belegen links und rechts je diesen Anteil der Breite. */
+	public static void setPanelFraction(float fraction) {
+		panelFraction = fraction;
 	}
 
 	/** Block-Entity des aktiven Brettes (oder null, wenn es nicht mehr existiert). */
@@ -121,6 +152,17 @@ public final class MiniBoardView {
 		return rankDir(state).getClockWise();
 	}
 
+	private static final Map<Direction, Vec3[]> CENTERS = new EnumMap<>(Direction.class);
+
+	/** Alle 64 Feldmitten für eine Ausrichtung (zwischengespeichert, keine neuen Objekte pro Bild). */
+	public static Vec3[] squareCenters(BlockState state) {
+		return CENTERS.computeIfAbsent(whiteSide(state), d -> {
+			Vec3[] out = new Vec3[64];
+			for (int sq = 0; sq < 64; sq++) out[sq] = squareCenterLocal(state, sq);
+			return out;
+		});
+	}
+
 	/** Mittelpunkt eines Feldes relativ zur Block-Ecke (0..1). */
 	public static Vec3 squareCenterLocal(BlockState state, int sq) {
 		Direction f = fileDir(state), r = rankDir(state);
@@ -132,7 +174,7 @@ public final class MiniBoardView {
 		Minecraft mc = Minecraft.getInstance();
 		BlockState state = mc.level.getBlockState(pos);
 		Direction r = rankDir(state);
-		return fromWhite ? r : r.getOpposite();
+		return viewAsWhite() ? r : r.getOpposite();
 	}
 
 	public static float yaw() {
@@ -148,8 +190,48 @@ public final class MiniBoardView {
 		Vec3 c = Vec3.atLowerCornerOf(pos).add(0.5, SURFACE, 0.5);
 		Direction look = lookDir();
 		double p = Math.toRadians(PITCH);
-		double back = Math.cos(p) * distance, up = Math.sin(p) * distance;
+		double d = fitDistance() * zoom;
+		double back = Math.cos(p) * d, up = Math.sin(p) * d;
 		return c.add(-look.getStepX() * back, up, -look.getStepZ() * back);
+	}
+
+	/**
+	 * Kleinste Kamera-Entfernung, bei der das ganze Brett (samt Figuren) zwischen die
+	 * Seitenleisten passt. Wird nur neu gerechnet, wenn sich Fenster oder Leisten ändern.
+	 */
+	private static float fitDistance() {
+		Minecraft mc = Minecraft.getInstance();
+		float aspect = (float) mc.getWindow().getWidth() / Math.max(1, mc.getWindow().getHeight());
+		float key = aspect * 1000f + panelFraction;
+		if (key == fitKey) return fitDistance;
+		fitKey = key;
+		double tanHalf = Math.tan(Math.toRadians(FOV / 2));
+		double maxX = Math.max(0.2, 1.0 - 2.0 * panelFraction) * 0.96;
+		double p = Math.toRadians(PITCH);
+		// Kamera-Basis für Blick nach Süden (wegen Symmetrie reicht eine Richtung)
+		double[] fwd = {0, -Math.sin(p), Math.cos(p)};
+		double[] right = {-1, 0, 0};
+		double[] up = {right[1] * fwd[2] - right[2] * fwd[1], right[2] * fwd[0] - right[0] * fwd[2], right[0] * fwd[1] - right[1] * fwd[0]};
+		for (double d = 0.5; d < 4.0; d += 0.02) {
+			double[] cam = {0, Math.sin(p) * d, -Math.cos(p) * d};
+			boolean fits = true;
+			for (int i = 0; i < 8 && fits; i++) {
+				double px = (i & 1) == 0 ? -0.5 : 0.5, pz = (i & 2) == 0 ? -0.5 : 0.5, py = (i & 4) == 0 ? 0 : 0.28;
+				double dx = px - cam[0], dy = py - cam[1], dz = pz - cam[2];
+				double zc = dx * fwd[0] + dy * fwd[1] + dz * fwd[2];
+				double xc = dx * right[0] + dy * right[1] + dz * right[2];
+				double yc = dx * up[0] + dy * up[1] + dz * up[2];
+				if (zc <= 0.05) { fits = false; break; }
+				double nx = xc / (zc * tanHalf * aspect), ny = yc / (zc * tanHalf);
+				fits = Math.abs(nx) <= maxX && ny >= -0.86 && ny <= 0.80;
+			}
+			if (fits) {
+				fitDistance = (float) d;
+				return fitDistance;
+			}
+		}
+		fitDistance = 4.0f;
+		return fitDistance;
 	}
 
 	/** Aktuelle Kamera des Spiels. */

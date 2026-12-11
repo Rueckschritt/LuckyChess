@@ -1,7 +1,9 @@
 package de.luckychess.board;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import de.luckychess.chess.ChessGame;
@@ -36,6 +38,10 @@ public final class BigBoard {
 	final Map<UUID, Integer> selected = new HashMap<>();
 	/** Wartende Bauernumwandlung je Spieler: {von, nach}. */
 	final Map<UUID, int[]> pendingPromotion = new HashMap<>();
+	/** Spieler in der Nähe, die den Brett-Zustand (für die Markierungen) bekommen. */
+	final Set<UUID> watchers = new HashSet<>();
+	/** Spielstand hat sich geändert -> am Ende des Ticks an alle Beobachter schicken. */
+	boolean syncDirty;
 	private boolean removed;
 
 	public BigBoard(BlockPos origin, Direction fileDir, Direction rankDir, ChessGame game) {
@@ -47,6 +53,10 @@ public final class BigBoard {
 
 	public BlockPos origin() {
 		return origin;
+	}
+
+	public Direction fileDir() {
+		return fileDir;
 	}
 
 	public Direction rankDir() {

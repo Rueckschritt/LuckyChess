@@ -406,6 +406,62 @@ public final class ChessBoard {
 		return sb.toString();
 	}
 
+	/**
+	 * Zug in algebraischer Kurznotation (SAN), z. B. "e4", "Nxf7+", "O-O", "e8=Q#".
+	 * Muss VOR dem Ausführen des Zuges aufgerufen werden. Die Buchstaben sind die
+	 * internationalen (englischen) – so wie auf chess.com und lichess.
+	 */
+	public String toSan(Move m) {
+		StringBuilder sb = new StringBuilder();
+		int piece = get(m.from());
+		int type = Piece.type(piece);
+		if (m.isCastle()) {
+			sb.append(Move.file(m.to()) > Move.file(m.from()) ? "O-O" : "O-O-O");
+		} else {
+			boolean capture = get(m.to()) != Piece.EMPTY || m.isEnPassant();
+			if (type == Piece.PAWN) {
+				if (capture) sb.append((char) ('a' + Move.file(m.from())));
+			} else {
+				sb.append(Character.toUpperCase(Piece.fenChar(Piece.make(type, true))));
+				// Mehrdeutigkeit auflösen: gleiche Figurenart kann dasselbe Feld erreichen
+				boolean ambiguous = false, sameFile = false, sameRank = false;
+				for (Move o : legalMoves()) {
+					if (o.to() != m.to() || o.from() == m.from() || Piece.type(get(o.from())) != type) continue;
+					ambiguous = true;
+					if (Move.file(o.from()) == Move.file(m.from())) sameFile = true;
+					if (Move.rank(o.from()) == Move.rank(m.from())) sameRank = true;
+				}
+				if (ambiguous) {
+					if (!sameFile) sb.append((char) ('a' + Move.file(m.from())));
+					else if (!sameRank) sb.append((char) ('1' + Move.rank(m.from())));
+					else sb.append(Move.name(m.from()));
+				}
+			}
+			if (capture) sb.append('x');
+			sb.append(Move.name(m.to()));
+			if (m.promotion() != 0) {
+				sb.append('=').append(Character.toUpperCase(Piece.fenChar(Piece.make(m.promotion(), true))));
+			}
+		}
+		ChessBoard after = copy();
+		after.applyUnchecked(m);
+		Status st = after.status();
+		if (st == Status.CHECKMATE) sb.append('#');
+		else if (after.inCheck(after.whiteToMove())) sb.append('+');
+		return sb.toString();
+	}
+
+	/** Materialbilanz aus Sicht von Weiß (Bauer 1, Springer/Läufer 3, Turm 5, Dame 9). */
+	public int materialBalance() {
+		int sum = 0;
+		for (int sq = 0; sq < 64; sq++) {
+			int p = squares[sq];
+			if (p == Piece.EMPTY) continue;
+			sum += Piece.isWhite(p) ? Piece.value(Piece.type(p)) : -Piece.value(Piece.type(p));
+		}
+		return sum;
+	}
+
 	public static ChessBoard fromFen(String fen) {
 		ChessBoard b = new ChessBoard();
 		try {

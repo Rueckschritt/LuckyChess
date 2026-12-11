@@ -1,6 +1,8 @@
 package de.luckychess.gametest;
 
+import java.nio.file.Files;
 import java.util.List;
+import java.util.UUID;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
@@ -10,6 +12,9 @@ import de.luckychess.board.BoardManager;
 import de.luckychess.board.BoardStorage;
 import de.luckychess.chess.ChessGame;
 import de.luckychess.chess.Move;
+import de.luckychess.client.ClientConfig;
+import de.luckychess.client.board.ClientBigBoards;
+import de.luckychess.client.render.Highlights;
 import de.luckychess.client.screen.ChessMenuScreen;
 import de.luckychess.client.screen.MiniBoardScreen;
 import de.luckychess.client.screen.PromotionScreen;
@@ -27,6 +32,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -133,16 +139,36 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		ctx.waitFor(mc -> mc.gui.screen() == null, 40);
 		server.waitFor(s -> game(s).phase() == ChessGame.Phase.RUNNING, 40);
 
-		// e2 auswählen, e4 anklicken – echte Klicks
+		// e2 auswählen -> Markierung (gelb + 2 grüne Felder) kommt beim Client an
+		int e2 = Move.square(4, 1), e4 = Move.square(4, 3);
 		look(ctx, eye, new Vec3(4.5, 101.5, 6.5));
 		ctx.getInput().pressKey(o -> o.keyUse);
-		ctx.waitTicks(8);
-		shot(ctx, "luckychess-03-auswahl-partikel");
+		ctx.waitFor(mc -> bigSelected() == e2, 40);
+		check(ctx.computeOnClient(mc -> countKind(Highlights.MOVE) == 2 && countKind(Highlights.SELECTED) == 1), "Markierung nach Auswahl falsch: " + ctx.computeOnClient(mc -> kindsInfo()));
+		// nochmal klicken = abwählen -> Markierung muss sofort weg sein
+		ctx.getInput().pressKey(o -> o.keyUse);
+		ctx.waitFor(mc -> bigSelected() == -1, 40);
+		check(ctx.computeOnClient(mc -> countKind(Highlights.MOVE) == 0 && countKind(Highlights.SELECTED) == 0), "Markierung nach Abwählen nicht weg: " + ctx.computeOnClient(mc -> kindsInfo()));
+		// wieder auswählen und von schräg oben fotografieren
+		ctx.getInput().pressKey(o -> o.keyUse);
+		ctx.waitFor(mc -> bigSelected() == e2, 40);
+		server.runCommand("tp @p 4.5 104.2 10.8");
+		flying(server);
+		ctx.waitTicks(5);
+		look(ctx, new Vec3(4.5, 104.2 + 1.62, 10.8), new Vec3(3.8, 101.0, 5.0));
+		ctx.waitTicks(10);
+		shot(ctx, "luckychess-03-auswahl-markierung");
+		server.runCommand("tp @p 4.5 103.5 5.5");
+		flying(server);
+		ctx.waitTicks(5);
 		look(ctx, eye, new Vec3(4.5, 101.0, 4.5)); // Feld e4 (Oberseite)
 		ctx.getInput().pressKey(o -> o.keyUse);
 		ctx.waitTicks(6);
 		shot(ctx, "luckychess-04-animation");
-		server.waitFor(s -> game(s).board().get(Move.square(4, 3)) != 0, 40);
+		server.waitFor(s -> game(s).board().get(e4) != 0, 40);
+		// nach dem Zug: keine Auswahl mehr, nur noch "letzter Zug" (blau) auf e2 und e4
+		ctx.waitFor(mc -> bigSelected() == -1 && countKind(Highlights.LAST) == 2, 40);
+		check(ctx.computeOnClient(mc -> countKind(Highlights.MOVE) == 0 && countKind(Highlights.SELECTED) == 0), "Markierung nach Zug nicht weg: " + ctx.computeOnClient(mc -> kindsInfo()));
 		ctx.waitTicks(20);
 
 		// Rest des Schäfermatts über die Server-Klicklogik
@@ -161,6 +187,8 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		}
 		String phase = server.computeOnServer(s -> game(s).phase() + " " + game(s).toTag().getStringOr("resultKind", "") + " " + game(s).toTag().getBooleanOr("winnerWhite", false));
 		check(phase.equals("ENDED checkmate true"), "Schachmatt nicht erkannt: " + phase);
+		String moveList = server.computeOnServer(s -> String.join(" ", game(s).moves()));
+		check(moveList.equals("e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#"), "Zugliste falsch: " + moveList);
 		server.runCommand("tp @p -3 104 12 -140 35");
 		flying(server);
 		ctx.waitTicks(30);
@@ -174,6 +202,7 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 	}
 
 	private void miniBoardTests(ClientGameTestContext ctx, TestServerContext server) {
+		ctx.runOnClient(mc -> ClientConfig.setView2d(false));
 		BlockPos pos = new BlockPos(12, Y, 3);
 		server.runCommand("setblock 12 " + (Y - 1) + " 3 stone");
 		server.runCommand("setblock 12 " + Y + " 3 luckychess:mini_chessboard[facing=south]");
@@ -200,16 +229,172 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		check(sel == Move.square(4, 1), "Mini: e2 nicht ausgewählt (" + sel + ")");
 		shot(ctx, "luckychess-10-draufsicht-auswahl");
 		clickSquare(ctx, pos, Move.square(4, 3));
-		server.waitFor(s -> s.overworld().getBlockEntity(pos) instanceof MiniChessboardBlockEntity be
-				&& be.game().board().get(Move.square(4, 3)) != 0, 40);
+		server.waitFor(s -> miniGame(s, pos).board().get(Move.square(4, 3)) != 0, 40);
+		ctx.waitFor(mc -> MiniBoardView.selected == -1, 20);
+
+		// ein paar Züge über die Server-Logik, damit die Seitenleiste etwas zeigt
+		for (String mv : new String[]{"d7d5", "e4d5", "c7c6", "d5c6", "b8c6", "g1f3"}) miniMove(server, pos, mv);
 		ctx.waitTicks(10);
-		shot(ctx, "luckychess-11-draufsicht-zug");
+		String side = ctx.computeOnClient(mc -> {
+			ChessGame g = MiniBoardView.game();
+			return String.join(" ", g.moves()) + "|" + g.capturedPieces().size() + "|" + g.board().materialBalance();
+		});
+		check(side.equals("e4 d5 exd5 c6 dxc6 Nxc6 Nf3|3|1"), "Seitenleiste/Spielstand falsch: " + side);
+		shot(ctx, "luckychess-13-mini-3d-seitenleiste");
+
+		// 2D-Ansicht einschalten (wird gespeichert), dann per Klick e7-e5 spielen
+		clickButton(ctx, "2D View");
+		ctx.waitTicks(5);
+		check(ctx.computeOnClient(mc -> MiniBoardView.is2D()), "2D-Ansicht nicht aktiv");
+		check(ctx.computeOnClient(mc -> configSaysView2d()), "2D-Einstellung nicht gespeichert");
+		click2D(ctx, Move.square(4, 6));
+		ctx.waitTicks(3);
+		sel = ctx.computeOnClient(mc -> MiniBoardView.selected);
+		check(sel == Move.square(4, 6), "2D: e7 nicht ausgewählt (" + sel + ")");
+		shot(ctx, "luckychess-14-mini-2d");
+		click2D(ctx, Move.square(4, 4));
+		server.waitFor(s -> miniGame(s, pos).board().get(Move.square(4, 4)) != 0, 40);
+		ctx.waitFor(mc -> MiniBoardView.selected == -1, 20);
+		clickButton(ctx, "3D View");
+		ctx.waitTicks(3);
+		check(!ctx.computeOnClient(mc -> MiniBoardView.is2D()), "3D-Ansicht nicht wieder aktiv");
+
+		// Remis anbieten: wer beide Farben spielt, beendet so sofort mit Remis
+		clickButton(ctx, "Offer Draw");
+		server.waitFor(s -> miniGame(s, pos).phase() == ChessGame.Phase.ENDED, 40);
+		String res = server.computeOnServer(s -> miniGame(s, pos).toTag().getStringOr("resultKind", ""));
+		check(res.equals("agreed"), "Remis nicht erkannt: " + res);
+		ctx.waitTicks(5);
+		shot(ctx, "luckychess-15-remis");
 
 		// ESC verlässt die Ansicht
 		ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
 		ctx.waitFor(mc -> mc.gui.screen() == null && !MiniBoardView.isActive(), 40);
 		ctx.waitTicks(5);
 		shot(ctx, "luckychess-12-nach-esc");
+
+		blackViewTests(ctx, server);
+	}
+
+	/** Zweites Mini-Brett: Weiß spielt ein "Bot" (nur auf dem Server), wir spielen Schwarz. */
+	private void blackViewTests(ClientGameTestContext ctx, TestServerContext server) {
+		BlockPos pos = new BlockPos(16, Y, 3);
+		UUID bot = UUID.nameUUIDFromBytes("luckychess-bot".getBytes());
+		server.runCommand("setblock 16 " + (Y - 1) + " 3 stone");
+		server.runCommand("setblock 16 " + Y + " 3 luckychess:mini_chessboard[facing=south]");
+		server.runOnServer(s -> {
+			if (s.overworld().getBlockEntity(pos) instanceof MiniChessboardBlockEntity be) {
+				be.game().join(true, bot, "Bot");
+				be.sync();
+			}
+		});
+		server.runCommand("tp @p 16.5 " + Y + " 5.5");
+		flying(server);
+		ctx.waitTicks(10);
+		look(ctx, new Vec3(16.5, Y + 1.62, 5.5), new Vec3(16.5, Y + 0.12, 3.5));
+		ctx.getInput().pressKey(o -> o.keyUse);
+		ctx.waitFor(mc -> mc.gui.screen() instanceof MiniBoardScreen, 60);
+		check(ctx.computeOnClient(mc -> MiniBoardView.viewAsWhite()), "Vor dem Beitritt sollte Weiß unten sein");
+		clickButton(ctx, "Join Black");
+		server.waitFor(s -> miniGame(s, pos).phase() == ChessGame.Phase.RUNNING, 40);
+		ctx.waitFor(mc -> !MiniBoardView.viewAsWhite(), 40);
+
+		// Bot zieht e4, wir antworten mit echten Klicks e7-e5 auf dem gedrehten Brett
+		botMove(server, pos, bot, "e2e4");
+		ctx.waitFor(mc -> MiniBoardView.game() != null && !MiniBoardView.game().board().whiteToMove(), 40);
+		ctx.waitTicks(5);
+		clickSquare(ctx, pos, Move.square(4, 6));
+		ctx.waitTicks(3);
+		int sel = ctx.computeOnClient(mc -> MiniBoardView.selected);
+		check(sel == Move.square(4, 6), "Schwarz-Ansicht: e7 nicht ausgewählt (" + sel + ")");
+		shot(ctx, "luckychess-16-ansicht-schwarz");
+		clickSquare(ctx, pos, Move.square(4, 4));
+		server.waitFor(s -> miniGame(s, pos).board().get(Move.square(4, 4)) != 0, 40);
+
+		// gedrehtes 2D-Brett: Bot Nf3, wir d7-d5 per Klick
+		clickButton(ctx, "2D View");
+		botMove(server, pos, bot, "g1f3");
+		ctx.waitFor(mc -> !MiniBoardView.game().board().whiteToMove(), 40);
+		click2D(ctx, Move.square(3, 6));
+		ctx.waitTicks(3);
+		sel = ctx.computeOnClient(mc -> MiniBoardView.selected);
+		check(sel == Move.square(3, 6), "2D-Schwarz: d7 nicht ausgewählt (" + sel + ")");
+		shot(ctx, "luckychess-17-2d-schwarz");
+		click2D(ctx, Move.square(3, 4));
+		server.waitFor(s -> miniGame(s, pos).board().get(Move.square(3, 4)) != 0, 40);
+		clickButton(ctx, "3D View");
+		ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		ctx.waitFor(mc -> mc.gui.screen() == null && !MiniBoardView.isActive(), 40);
+	}
+
+	private static ChessGame miniGame(MinecraftServer s, BlockPos pos) {
+		return s.overworld().getBlockEntity(pos) instanceof MiniChessboardBlockEntity be ? be.game() : null;
+	}
+
+	private static int sq(String s, int i) {
+		return Move.square(s.charAt(i) - 'a', s.charAt(i + 1) - '1');
+	}
+
+	/** Zug des Testspielers über die normale Server-Prüfung. */
+	private static void miniMove(TestServerContext server, BlockPos pos, String mv) {
+		server.runOnServer(s -> {
+			if (s.overworld().getBlockEntity(pos) instanceof MiniChessboardBlockEntity be) {
+				be.onMove(s.getPlayerList().getPlayers().get(0), sq(mv, 0), sq(mv, 2), 0);
+			}
+		});
+	}
+
+	private static void botMove(TestServerContext server, BlockPos pos, UUID bot, String mv) {
+		server.runOnServer(s -> {
+			if (s.overworld().getBlockEntity(pos) instanceof MiniChessboardBlockEntity be) {
+				check(be.game().tryMove(bot, sq(mv, 0), sq(mv, 2), 0).ok(), "Bot-Zug abgelehnt: " + mv);
+				be.sync();
+			}
+		});
+	}
+
+	private static boolean configSaysView2d() {
+		try {
+			return Files.readString(FabricLoader.getInstance().getConfigDir().resolve("luckychess-client.properties"))
+					.contains("miniBoardView2d=true");
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	private static int bigSelected() {
+		ClientBigBoards.Entry e = ClientBigBoards.get(new BlockPos(0, Y, 7));
+		return e == null ? -2 : e.selected();
+	}
+
+	private static int[] bigKinds() {
+		ClientBigBoards.Entry e = ClientBigBoards.get(new BlockPos(0, Y, 7));
+		int[] k = new int[64];
+		if (e != null) Highlights.compute(e.game(), e.selected(), -1, k);
+		return k;
+	}
+
+	private static int countKind(int kind) {
+		int n = 0;
+		for (int k : bigKinds()) if (k == kind) n++;
+		return n;
+	}
+
+	private static String kindsInfo() {
+		return java.util.Arrays.toString(bigKinds());
+	}
+
+	/** Klick auf ein Feld des 2D-Brettes. */
+	private static void click2D(ClientGameTestContext ctx, int sq) {
+		double[] p = ctx.computeOnClient(mc -> {
+			double[] g = ((MiniBoardScreen) mc.gui.screen()).squareCenter2D(sq);
+			double sc = mc.getWindow().getGuiScale();
+			return new double[]{g[0] * sc, g[1] * sc};
+		});
+		ctx.getInput().setCursorPos(p[0], p[1]);
+		ctx.waitTick();
+		ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
+		ctx.waitTick();
 	}
 
 	// ======================================================================
