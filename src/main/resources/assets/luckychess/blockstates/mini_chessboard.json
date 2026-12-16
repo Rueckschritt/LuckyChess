@@ -1,8 +1,124 @@
 {
 	"variants": {
-		"facing=north": { "model": "luckychess:block/mini_chessboard" },
-		"facing=east": { "model": "luckychess:block/mini_chessboard", "y": 90 },
-		"facing=south": { "model": "luckychess:block/mini_chessboard", "y": 180 },
-		"facing=west": { "model": "luckychess:block/mini_chessboard", "y": 270 }
+		"facing=north,style=classic": {
+			"model": "luckychess:block/mini_chessboard_classic"
+		},
+		"facing=east,style=classic": {
+			"model": "luckychess:block/mini_chessboard_classic",
+			"y": 90
+		},
+		"facing=south,style=classic": {
+			"model": "luckychess:block/mini_chessboard_classic",
+			"y": 180
+		},
+		"facing=west,style=classic": {
+			"model": "luckychess:block/mini_chessboard_classic",
+			"y": 270
+		},
+		"facing=north,style=wood": {
+			"model": "luckychess:block/mini_chessboard_wood"
+		},
+		"facing=east,style=wood": {
+			"model": "luckychess:block/mini_chessboard_wood",
+			"y": 90
+		},
+		"facing=south,style=wood": {
+			"model": "luckychess:block/mini_chessboard_wood",
+			"y": 180
+		},
+		"facing=west,style=wood": {
+			"model": "luckychess:block/mini_chessboard_wood",
+			"y": 270
+		},
+		"facing=north,style=marble": {
+			"model": "luckychess:block/mini_chessboard_marble"
+		},
+		"facing=east,style=marble": {
+			"model": "luckychess:block/mini_chessboard_marble",
+			"y": 90
+		},
+		"facing=south,style=marble": {
+			"model": "luckychess:block/mini_chessboard_marble",
+			"y": 180
+		},
+		"facing=west,style=marble": {
+			"model": "luckychess:block/mini_chessboard_marble",
+			"y": 270
+		},
+		"facing=north,style=tournament": {
+			"model": "luckychess:block/mini_chessboard_tournament"
+		},
+		"facing=east,style=tournament": {
+			"model": "luckychess:block/mini_chessboard_tournament",
+			"y": 90
+		},
+		"facing=south,style=tournament": {
+			"model": "luckychess:block/mini_chessboard_tournament",
+			"y": 180
+		},
+		"facing=west,style=tournament": {
+			"model": "luckychess:block/mini_chessboard_tournament",
+			"y": 270
+		},
+		"facing=north,style=ice": {
+			"model": "luckychess:block/mini_chessboard_ice"
+		},
+		"facing=east,style=ice": {
+			"model": "luckychess:block/mini_chessboard_ice",
+			"y": 90
+		},
+		"facing=south,style=ice": {
+			"model": "luckychess:block/mini_chessboard_ice",
+			"y": 180
+		},
+		"facing=west,style=ice": {
+			"model": "luckychess:block/mini_chessboard_ice",
+			"y": 270
+		},
+		"facing=north,style=nether": {
+			"model": "luckychess:block/mini_chessboard_nether"
+		},
+		"facing=east,style=nether": {
+			"model": "luckychess:block/mini_chessboard_nether",
+			"y": 90
+		},
+		"facing=south,style=nether": {
+			"model": "luckychess:block/mini_chessboard_nether",
+			"y": 180
+		},
+		"facing=west,style=nether": {
+			"model": "luckychess:block/mini_chessboard_nether",
+			"y": 270
+		},
+		"facing=north,style=end": {
+			"model": "luckychess:block/mini_chessboard_end"
+		},
+		"facing=east,style=end": {
+			"model": "luckychess:block/mini_chessboard_end",
+			"y": 90
+		},
+		"facing=south,style=end": {
+			"model": "luckychess:block/mini_chessboard_end",
+			"y": 180
+		},
+		"facing=west,style=end": {
+			"model": "luckychess:block/mini_chessboard_end",
+			"y": 270
+		},
+		"facing=north,style=ocean": {
+			"model": "luckychess:block/mini_chessboard_ocean"
+		},
+		"facing=east,style=ocean": {
+			"model": "luckychess:block/mini_chessboard_ocean",
+			"y": 90
+		},
+		"facing=south,style=ocean": {
+			"model": "luckychess:block/mini_chessboard_ocean",
+			"y": 180
+		},
+		"facing=west,style=ocean": {
+			"model": "luckychess:block/mini_chessboard_ocean",
+			"y": 270
+		}
 	}
 }

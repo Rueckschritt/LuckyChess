@@ -58,7 +58,7 @@ public final class BoardManager {
 	public static void init() {
 		ServerTickEvents.END_LEVEL_TICK.register(BoardManager::tick);
 
-		// Rechtsklick auf einen Betonblock eines Brettes
+		// Rechtsklick auf einen Block eines Brettes
 		UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
 			if (!(level instanceof ServerLevel serverLevel) || !(player instanceof ServerPlayer sp)) return InteractionResult.PASS;
 			BigBoard board = BoardStorage.get(serverLevel).boardAt(hit.getBlockPos());
@@ -68,7 +68,7 @@ public final class BoardManager {
 			return InteractionResult.SUCCESS;
 		});
 
-		// Betonblock abgebaut -> Brett sofort entfernen
+		// Block abgebaut -> Brett sofort entfernen
 		PlayerBlockBreakEvents.AFTER.register((level, player, pos, state, blockEntity) -> {
 			if (level instanceof ServerLevel serverLevel) {
 				BigBoard board = BoardStorage.get(serverLevel).boardAt(pos);
@@ -81,16 +81,12 @@ public final class BoardManager {
 	// Erkennen eines neuen Brettes
 	// ======================================================================
 
-	private static boolean isConcrete(BlockState s) {
-		return s.is(Blocks.CONCRETE.white()) || s.is(Blocks.CONCRETE.black());
-	}
-
 	/**
 	 * Wird nach jedem gesetzten Block aufgerufen (siehe BlockItemMixin). Sucht ein
 	 * vollständiges 8x8-Schachmuster, in dem der neue Block liegt.
 	 */
 	public static void onBlockPlaced(ServerLevel level, BlockPos placed, Player placer) {
-		if (!isConcrete(level.getBlockState(placed))) return;
+		if (BoardMaterial.of(level.getBlockState(placed).getBlock()) == null) return;
 		BoardStorage storage = BoardStorage.get(level);
 		if (storage.boardAt(placed) != null) return;
 
@@ -108,27 +104,26 @@ public final class BoardManager {
 		}
 	}
 
-	/** Sind die 8x8 Blöcke ab (minX, y, minZ) abwechselnd weißer und schwarzer Beton? */
+	/** Sind die 8x8 Blöcke ab (minX, y, minZ) abwechselnd aus zwei Farben desselben Materials? */
 	private static boolean isCheckerboard(ServerLevel level, int minX, int y, int minZ) {
-		BlockState first = level.getBlockState(new BlockPos(minX, y, minZ));
-		if (!isConcrete(first)) return false;
-		boolean firstBlack = first.is(Blocks.CONCRETE.black());
+		Block first = level.getBlockState(new BlockPos(minX, y, minZ)).getBlock();
+		Block second = level.getBlockState(new BlockPos(minX + 1, y, minZ)).getBlock();
+		if (!BoardMaterial.canPair(first, second)) return false;
 		BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
 		for (int i = 0; i < 8; i++) {
 			for (int j = 0; j < 8; j++) {
 				BlockState s = level.getBlockState(m.set(minX + i, y, minZ + j));
-				boolean wantBlack = firstBlack ^ ((i + j) % 2 == 1);
-				Block want = wantBlack ? Blocks.CONCRETE.black() : Blocks.CONCRETE.white();
-				if (!s.is(want)) return false;
+				if (!s.is((i + j) % 2 == 0 ? first : second)) return false;
 			}
 		}
 		return true;
 	}
 
 	private static void createBoard(ServerLevel level, BoardStorage storage, int minX, int y, int minZ, Player placer) {
-		// Es gibt genau zwei Ausrichtungen, bei denen a1 (links vorne aus Sicht von Weiß)
-		// ein dunkles Feld ist – wie bei einem echten Brett. Weiß kommt auf die Seite,
-		// die näher am Spieler liegt, der den letzten Block gesetzt hat.
+		// Weiß kommt auf die Seite, die dem Spieler am nächsten liegt, der den letzten Block
+		// gesetzt hat. Das Feld links vorne aus Sicht von Weiß ist a1, und dessen Farbe gilt
+		// als "dunkel" – egal welche es ist. Nur beim klassischen Brett aus schwarzem und
+		// weißem Beton bleibt es bei den zwei Seiten, bei denen a1 wirklich schwarz ist.
 		BigBoard best = null;
 		double bestDist = Double.MAX_VALUE;
 		for (Direction rank : Direction.Plane.HORIZONTAL) {
@@ -136,8 +131,10 @@ public final class BoardManager {
 			int ax = (file.getStepX() > 0 || rank.getStepX() > 0) ? minX : minX + 7;
 			int az = (file.getStepZ() > 0 || rank.getStepZ() > 0) ? minZ : minZ + 7;
 			BlockPos a1 = new BlockPos(ax, y, az);
-			if (!level.getBlockState(a1).is(Blocks.CONCRETE.black())) continue;
-			BigBoard candidate = new BigBoard(a1, file, rank, new ChessGame());
+			Block dark = level.getBlockState(a1).getBlock();
+			Block light = level.getBlockState(a1.relative(file)).getBlock();
+			if (dark == Blocks.CONCRETE.white() && light == Blocks.CONCRETE.black()) continue;
+			BigBoard candidate = new BigBoard(a1, file, rank, dark, light, new ChessGame());
 			// Mitte der weißen Grundlinie, einen Block außerhalb
 			Vec3 whiteSide = Vec3.atCenterOf(a1).add(file.getStepX() * 3.5 - rank.getStepX(), 0, file.getStepZ() * 3.5 - rank.getStepZ());
 			double d = placer == null ? 0 : placer.position().distanceToSqr(whiteSide);
@@ -162,7 +159,7 @@ public final class BoardManager {
 						.withStyle(ChatFormatting.GREEN)));
 	}
 
-	/** Entfernt ein Brett samt Figuren (Betonblock abgebaut). */
+	/** Entfernt ein Brett samt Figuren (Block abgebaut). */
 	public static void destroy(ServerLevel level, BigBoard board) {
 		if (board.isRemoved()) return;
 		board.markRemoved();
@@ -450,7 +447,7 @@ public final class BoardManager {
 		long time = level.getGameTime();
 		for (BigBoard board : new ArrayList<>(storage.boards())) {
 			if (!board.isLoaded(level)) continue;
-			// Jede Sekunde prüfen, ob noch alle Betonblöcke da sind (Explosionen, Kolben, …)
+			// Jede Sekunde prüfen, ob noch alle Blöcke da sind (Explosionen, Kolben, …)
 			if (time % 20 == 0 && !board.isIntact(level)) {
 				destroy(level, board);
 				continue;

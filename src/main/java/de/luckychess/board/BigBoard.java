@@ -14,14 +14,16 @@ import de.luckychess.chess.Piece;
 import de.luckychess.entity.ChessPieceEntity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Ein großes Schachbrett aus 8x8 Betonblöcken in der Welt.
+ * Ein großes Schachbrett aus 8x8 Blöcken in zwei Farben in der Welt (siehe {@link BoardMaterial}).
  * <p>
  * Lage: {@link #origin} ist der Block von Feld a1. Von dort laufen die Linien
  * a→h in Richtung {@link #fileDir} und die Reihen 1→8 in Richtung {@link #rankDir}.
@@ -31,6 +33,9 @@ public final class BigBoard {
 	private final BlockPos origin;
 	private final Direction fileDir;
 	private final Direction rankDir;
+	/** Blöcke der dunklen Felder (wie a1) und der hellen Felder. */
+	private final Block darkBlock;
+	private final Block lightBlock;
 	private ChessGame game;
 
 	// --- Laufzeitdaten (werden nicht gespeichert) ---------------------------
@@ -50,10 +55,12 @@ public final class BigBoard {
 	BotMonsterEntity monster;
 	private boolean removed;
 
-	public BigBoard(BlockPos origin, Direction fileDir, Direction rankDir, ChessGame game) {
+	public BigBoard(BlockPos origin, Direction fileDir, Direction rankDir, Block darkBlock, Block lightBlock, ChessGame game) {
 		this.origin = origin.immutable();
 		this.fileDir = fileDir;
 		this.rankDir = rankDir;
+		this.darkBlock = darkBlock;
+		this.lightBlock = lightBlock;
 		this.game = game;
 	}
 
@@ -83,7 +90,7 @@ public final class BigBoard {
 
 	// --- Geometrie ----------------------------------------------------------
 
-	/** Weltposition des Betonblocks eines Feldes. */
+	/** Weltposition des Blocks eines Feldes. */
 	public BlockPos squarePos(int sq) {
 		return origin.relative(fileDir, Move.file(sq)).relative(rankDir, Move.rank(sq));
 	}
@@ -136,12 +143,12 @@ public final class BigBoard {
 		return (white ? rankDir : rankDir.getOpposite()).toYRot();
 	}
 
-	/** Welcher Beton gehört auf dieses Feld? (a1 ist ein dunkles Feld) */
-	public static Block expectedBlock(int sq) {
-		return (Move.file(sq) + Move.rank(sq)) % 2 == 0 ? Blocks.CONCRETE.black() : Blocks.CONCRETE.white();
+	/** Welcher Block gehört auf dieses Feld? (a1 ist ein dunkles Feld) */
+	public Block expectedBlock(int sq) {
+		return (Move.file(sq) + Move.rank(sq)) % 2 == 0 ? darkBlock : lightBlock;
 	}
 
-	/** Liegen noch alle 64 Betonblöcke richtig? */
+	/** Liegen noch alle 64 Blöcke richtig? */
 	public boolean isIntact(Level level) {
 		for (int sq = 0; sq < 64; sq++) {
 			if (!level.getBlockState(squarePos(sq)).is(expectedBlock(sq))) return false;
@@ -170,6 +177,8 @@ public final class BigBoard {
 		tag.putInt("z", origin.getZ());
 		tag.putInt("file", fileDir.get3DDataValue());
 		tag.putInt("rank", rankDir.get3DDataValue());
+		tag.putString("dark", BuiltInRegistries.BLOCK.getKey(darkBlock).toString());
+		tag.putString("light", BuiltInRegistries.BLOCK.getKey(lightBlock).toString());
 		tag.put("game", game.toTag());
 		return tag;
 	}
@@ -178,6 +187,14 @@ public final class BigBoard {
 		BlockPos pos = new BlockPos(tag.getIntOr("x", 0), tag.getIntOr("y", 0), tag.getIntOr("z", 0));
 		Direction file = Direction.from3DDataValue(tag.getIntOr("file", Direction.EAST.get3DDataValue()));
 		Direction rank = Direction.from3DDataValue(tag.getIntOr("rank", Direction.SOUTH.get3DDataValue()));
-		return new BigBoard(pos, file, rank, ChessGame.fromTag(tag.getCompoundOrEmpty("game")));
+		// Bretter aus Version 1.2.0 und älter haben keine Blockangabe: immer schwarzer + weißer Beton
+		Block dark = blockFromTag(tag, "dark", Blocks.CONCRETE.black());
+		Block light = blockFromTag(tag, "light", Blocks.CONCRETE.white());
+		return new BigBoard(pos, file, rank, dark, light, ChessGame.fromTag(tag.getCompoundOrEmpty("game")));
+	}
+
+	private static Block blockFromTag(CompoundTag tag, String key, Block fallback) {
+		Identifier id = Identifier.tryParse(tag.getStringOr(key, ""));
+		return id == null ? fallback : BuiltInRegistries.BLOCK.getOptional(id).orElse(fallback);
 	}
 }

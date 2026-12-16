@@ -1,6 +1,6 @@
 # LuckyChess
 
-**Real chess in Minecraft.** Build an 8×8 board from white and black concrete and all 32 pieces
+**Real chess in Minecraft.** Build an 8×8 board from two colors of concrete and all 32 pieces
 appear, ready to play. Or craft a small **Mini Chessboard** that you play from a top-down view
 with your mouse. No one to play with? Challenge a **Minecraft monster** – from a clumsy Zombie
 to the Wither boss. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
@@ -9,7 +9,8 @@ to the Wither boss. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
 
 ## Features
 
-- ♟️ **Build your own board** – place an 8×8 checkerboard of white and black concrete; the mod
+- ♟️ **Build your own board** – place an 8×8 checkerboard of **any two colors** of concrete (or
+  terracotta, or wool), e.g. white + black, red + yellow or light blue + purple; the mod
   detects it as soon as the last block is placed and spawns all pieces (with particles and sound)
 - 👥 **Teams** – right-click a piece or the board: *Join White* / *Join Black* (one player per
   color; one player may take both colors to play alone)
@@ -29,6 +30,9 @@ to the Wither boss. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
     piece models; your choice is remembered
   - **sidebar** with both players, whose turn it is, captured pieces and material advantage,
     a scrollable move list in chess notation (e4, Nf3, O-O …), "Check!" and the result
+- 🖌️ **8 board styles** – Classic, Wood, Marble, Tournament, Ice, Nether, End and Ocean, for the
+  2D view (button in the sidebar, remembered per player) and for the Mini Chessboard block
+  itself (sneak + right-click)
 - 🤝 **Offer a draw** – the opponent can accept it from the menu
 - 🧟 **Play against monsters** – *Play vs Bot* in the team menu or the Mini Chessboard view; pick
   a monster and your color (White, Black or random):
@@ -62,28 +66,34 @@ to the Wither boss. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
 | ![Sidebar](screenshots/sidebar.png) | ![Bot selection](screenshots/bot-select.png) |
 | **The Creeper thinking at the big board** | **The Wither in the sidebar** |
 | ![Monster at the board](screenshots/bot-big-board.png) | ![Mini board vs. Wither](screenshots/bot-mini-board.png) |
+| **8 board styles in the 2D view** | **Mini Chessboard blocks in all styles** |
+| ![2D board styles](screenshots/board-styles-2d.png) | ![Block styles](screenshots/mini-board-styles.png) |
+| **A board of red and yellow concrete** | |
+| ![Colored board](screenshots/big-board-colors.png) | |
 
 ## Installation
 
 1. Install [Fabric Loader](https://fabricmc.net/use/) (≥ 0.20.1) for **Minecraft 26.3**.
 2. Put [Fabric API](https://modrinth.com/mod/fabric-api) for 26.3 into your `mods` folder.
-3. Put `LuckyChess-1.2.0+mc26.3.jar` into your `mods` folder.
+3. Put `LuckyChess-1.3.0+mc26.3.jar` into your `mods` folder.
 
 Install it on the **client and the server** (both are required). Java 25 is needed, like for
 Minecraft 26.3 itself.
 
 ## Building a board
 
-1. Place 64 blocks of **white and black concrete** in an alternating 8×8 pattern, all at the
-   same height – just like a real chessboard.
+1. Place 64 blocks of **two different colors of concrete** in an alternating 8×8 pattern, all at
+   the same height – just like a real chessboard. All 16 colors work. Dyed terracotta or wool
+   work too, but don't mix materials (no wool + concrete).
 2. When the last block is placed by hand, the board is detected and the pieces appear.
    White gets the side closer to the player who placed the last block; square a1 (front left
-   from White's view) is always dark, as on a real board.
+   from White's view) counts as a dark square, whatever its color. Only with white + black
+   concrete, a1 is always the black one, as on a real board.
 3. Right-click a piece or the board to open the team menu. When both colors are taken, the game
    starts and **White moves first**.
 4. **Sneak + right-click** opens the menu at any time (e.g. *Restart game*, *Resign* or
    *Offer draw*).
-5. Breaking (or blowing up) a concrete block of the board removes the pieces and ends the game.
+5. Breaking (or blowing up) a block of the board removes the pieces and ends the game.
 
 ## Mini Chessboard
 
@@ -97,10 +107,13 @@ W B W      S = Stick
 
 - Place it – White sits on the side you placed it from.
 - **Right-click** → top-down view. Buttons are on the left (join a team, resign, offer draw,
-  restart, 2D/3D view, exit), the scoreboard and move list on the right.
+  restart, 2D/3D view, board style, exit), the scoreboard and move list on the right.
 - **Left-click** your piece, then the target square. The mouse wheel zooms (3D) or scrolls the
   move list when the mouse is over the sidebar.
-- The 2D/3D choice is stored in `config/luckychess-client.properties`.
+- **Style button** (2D view): every click switches to the next board style.
+- **Sneak + right-click** the block → next block style. The style stays on the item when you break
+  the block and place it again. A running game continues when you only switch the style.
+- The 2D/3D choice and the 2D board style are stored in `config/luckychess-client.properties`.
 - **ESC** or **Shift** leaves the view.
 
 ## Known limitations
@@ -135,6 +148,24 @@ models, `tools/make_textures.py` and `tools/make_icon.py` generate textures and 
 `tools/make_icons.py` the 2D piece icons (straight from the voxel models).
 
 ## Changelog
+
+### 1.3.0
+- **8 board styles for the 2D view** (Classic, Wood, Marble, Tournament, Ice, Nether, End, Ocean)
+  with textured squares. New *Style* button in the Mini Chessboard menu, saved per player.
+- **Mini Chessboard block in the same 8 styles:** sneak + right-click switches the style; it is
+  kept on the item when the block is broken and placed again.
+- **Big boards from any two colors** of concrete, dyed terracotta or wool in a checkerboard
+  pattern. Existing boards keep working.
+- New 2D piece icons.
+
+**Deutsch:**
+- **8 Brett-Stile für die 2D-Ansicht** (Klassisch, Holz, Marmor, Turnier, Eis, Nether, End, Ozean)
+  mit Texturen. Neuer Knopf *Stil* im Mini-Schach-Menü, pro Spieler gespeichert.
+- **Mini-Schachbrett-Block in denselben 8 Stilen:** Schleichen + Rechtsklick wechselt den Stil; er
+  bleibt beim Abbauen und Hinstellen erhalten.
+- **Große Bretter aus zwei beliebigen Farben** Beton, gefärbter Terrakotta oder Wolle im
+  Schachmuster. Vorhandene Bretter funktionieren weiter.
+- Neue 2D-Figurensymbole.
 
 ### 1.2.0
 - **Play against bots:** five Minecraft monsters with clearly different strength – Zombie
@@ -193,11 +224,12 @@ are based on my own Blockbench models.
 
 - **Installation:** Fabric Loader + Fabric API für 26.3, die Mod auf **Client und Server** in
   den `mods`-Ordner legen.
-- **Großes Brett:** 8×8 Felder abwechselnd aus weißem und schwarzem Beton bauen – beim letzten
+- **Großes Brett:** 8×8 Felder abwechselnd aus zwei beliebigen Betonfarben bauen (auch
+  gefärbte Terrakotta oder Wolle, aber nicht gemischt) – beim letzten
   von Hand gesetzten Block erscheinen alle Figuren. Rechtsklick auf Figur oder Brett →
   *Weiß beitreten* / *Schwarz beitreten*. Eigene Figur anklicken (gelb), grünes Feld anklicken
   (rot = schlagen, blau = letzter Zug). Schleichen + Rechtsklick öffnet das Menü (Neustart,
-  Aufgeben, Remis anbieten). Betonblock abbauen beendet das Spiel.
+  Aufgeben, Remis anbieten). Einen Block abbauen beendet das Spiel.
 - **Mini-Schachbrett:** Rezept siehe oben (weißer/schwarzer Beton im Schachmuster, Stock in der
   Mitte). Rechtsklick → Draufsicht, mit der Maus spielen, ESC oder Shift zum Verlassen.
   Das Brett dreht sich automatisch (Schwarz unten, wenn du Schwarz spielst). Umschaltbar
@@ -209,6 +241,8 @@ are based on my own Blockbench models.
   dem Brett, denkt mit Partikeln nach und kommentiert Schach, Schlagen, Sieg und Niederlage im
   Chat. Besiegte Monster bekommen eine Krone. Die Schach-KI ist selbst programmiert und rechnet
   in eigenen Threads mit Zeitlimit – der Server hängt nie.
+- **Brett-Stile:** Klassisch, Holz, Marmor, Turnier, Eis, Nether, End, Ozean. In der 2D-Ansicht
+  über den Knopf *Stil*, beim Block selbst mit Schleichen + Rechtsklick.
 - **Sprache:** Englisch und Deutsch, je nach eingestellter Spielsprache.
 - **Regeln:** alle echten Schachregeln inkl. Rochade, En passant, Umwandlung, Schach, Matt, Patt,
   50-Züge-Regel und dreifache Stellungswiederholung.

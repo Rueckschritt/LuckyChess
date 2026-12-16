@@ -1,6 +1,69 @@
 {
 	"model": {
-		"type": "minecraft:model",
-		"model": "luckychess:block/mini_chessboard"
+		"type": "minecraft:select",
+		"property": "minecraft:block_state",
+		"block_state_property": "style",
+		"cases": [
+			{
+				"when": "classic",
+				"model": {
+					"type": "minecraft:model",
+					"model": "luckychess:block/mini_chessboard_classic"
+				}
+			},
+			{
+				"when": "wood",
+				"model": {
+					"type": "minecraft:model",
+					"model": "luckychess:block/mini_chessboard_wood"
+				}
+			},
+			{
+				"when": "marble",
+				"model": {
+					"type": "minecraft:model",
+					"model": "luckychess:block/mini_chessboard_marble"
+				}
+			},
+			{
+				"when": "tournament",
+				"model": {
+					"type": "minecraft:model",
+					"model": "luckychess:block/mini_chessboard_tournament"
+				}
+			},
+			{
+				"when": "ice",
+				"model": {
+					"type": "minecraft:model",
+					"model": "luckychess:block/mini_chessboard_ice"
+				}
+			},
+			{
+				"when": "nether",
+				"model": {
+					"type": "minecraft:model",
+					"model": "luckychess:block/mini_chessboard_nether"
+				}
+			},
+			{
+				"when": "end",
+				"model": {
+					"type": "minecraft:model",
+					"model": "luckychess:block/mini_chessboard_end"
+				}
+			},
+			{
+				"when": "ocean",
+				"model": {
+					"type": "minecraft:model",
+					"model": "luckychess:block/mini_chessboard_ocean"
+				}
+			}
+		],
+		"fallback": {
+			"type": "minecraft:model",
+			"model": "luckychess:block/mini_chessboard_classic"
+		}
 	}
 }

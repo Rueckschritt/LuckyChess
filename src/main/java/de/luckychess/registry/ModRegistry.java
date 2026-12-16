@@ -9,6 +9,8 @@ import de.luckychess.entity.BotMonsterEntity;
 import de.luckychess.entity.ChessPieceEntity;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
 import net.minecraft.core.Registry;
+import de.luckychess.style.BoardStyle;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
@@ -69,7 +71,9 @@ public final class ModRegistry {
 
 	public static final ResourceKey<Item> MINI_CHESSBOARD_ITEM_KEY = ResourceKey.create(Registries.ITEM, LuckyChess.id("mini_chessboard"));
 	public static final Item MINI_CHESSBOARD_ITEM = Registry.register(BuiltInRegistries.ITEM, MINI_CHESSBOARD_ITEM_KEY,
-			new BlockItem(MINI_CHESSBOARD, new Item.Properties().setId(MINI_CHESSBOARD_ITEM_KEY).useBlockDescriptionPrefix().stacksTo(16)));
+			new BlockItem(MINI_CHESSBOARD, new Item.Properties().setId(MINI_CHESSBOARD_ITEM_KEY).useBlockDescriptionPrefix().stacksTo(16)
+					// Standard-Stil als Komponente, damit gecraftete und abgebaute Bretter stapeln
+					.component(DataComponents.BLOCK_STATE, MiniChessboardBlock.styleComponent(BoardStyle.CLASSIC))));
 
 	public static final BlockEntityType<MiniChessboardBlockEntity> MINI_CHESSBOARD_BE = Registry.register(BuiltInRegistries.BLOCK_ENTITY_TYPE,
 			LuckyChess.id("mini_chessboard"),
@@ -77,6 +81,7 @@ public final class ModRegistry {
 
 	/** Wird beim Start aufgerufen, damit die statischen Felder geladen werden. */
 	public static void init() {
+		MiniChessboardBlock.registerStyleSwitch();
 		// Im Kreativ-Inventar unter "Funktionsblöcke" anzeigen
 		ResourceKey<CreativeModeTab> functional = ResourceKey.create(Registries.CREATIVE_MODE_TAB, Identifier.withDefaultNamespace("functional_blocks"));
 		CreativeModeTabEvents.modifyOutputEvent(functional).register(output -> output.accept(MINI_CHESSBOARD_ITEM));

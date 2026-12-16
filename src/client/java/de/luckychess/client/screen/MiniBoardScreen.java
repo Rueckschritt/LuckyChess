@@ -13,17 +13,20 @@ import de.luckychess.chess.Move;
 import de.luckychess.chess.Piece;
 import de.luckychess.bot.BotMonsters;
 import de.luckychess.chess.ai.BotLevel;
+import de.luckychess.client.ClientConfig;
 import de.luckychess.client.gui.ChessGui;
 import de.luckychess.client.gui.MonsterIcons;
 import de.luckychess.client.render.Highlights;
 import de.luckychess.client.view.MiniBoardView;
 import de.luckychess.net.BoardRef;
 import de.luckychess.net.Payloads;
+import de.luckychess.style.BoardStyle;
 import de.luckychess.text.Texts;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
@@ -49,7 +52,7 @@ public class MiniBoardScreen extends Screen {
 	private final BlockPos pos;
 	private final BoardRef ref;
 
-	private Button joinWhite, joinBlack, leave, resign, draw, restart, playBot, viewToggle, exit;
+	private Button joinWhite, joinBlack, leave, resign, draw, restart, playBot, viewToggle, styleButton, exit;
 	/** Beim Wechsel in die Bot-Auswahl die Draufsicht offen lassen. */
 	private boolean keepView;
 	private final List<Button> leftButtons = new ArrayList<>();
@@ -94,6 +97,10 @@ public class MiniBoardScreen extends Screen {
 		keepView = false;
 		viewToggle = button(Texts.t("mini.view_2d"), b -> {
 			MiniBoardView.set2D(!MiniBoardView.is2D());
+			refreshButtons();
+		}, x, w);
+		styleButton = button(Texts.t("mini.style", ClientConfig.boardStyle().displayName()), b -> {
+			ClientConfig.setBoardStyle(ClientConfig.boardStyle().next());
 			refreshButtons();
 		}, x, w);
 		exit = button(Texts.t("mini.exit"), b -> onClose(), x, w);
@@ -155,15 +162,30 @@ public class MiniBoardScreen extends Screen {
 		playBot.visible = !running;
 		restart.active = inTeam || (game.white() == null && game.black() == null);
 		viewToggle.setMessage(Texts.t(MiniBoardView.is2D() ? "mini.view_3d" : "mini.view_2d"));
+		styleButton.setMessage(Texts.t("mini.style", ClientConfig.boardStyle().displayName()));
+		if (styleButton.active != MiniBoardView.is2D()) {
+			// in 3D sieht man den Stil des Blocks; der Hinweis würde in 2D das Brett verdecken
+			styleButton.active = MiniBoardView.is2D();
+			styleButton.setTooltip(styleButton.active ? null : Tooltip.create(Texts.t("mini.style_2d_only")));
+		}
 		for (Button b : promotionButtons) b.visible = pendingPromotion != null;
 
+		// Bei wenig Platz enger zusammenrücken, damit nichts über dem Hilfetext liegt
+		int count = 0;
+		for (Button b : leftButtons) if (b.visible) count++;
+		int step = Math.clamp((helpY() - 2 - 26 - 6) / Math.max(1, count), 20, 24);
 		int y = 26;
 		for (Button b : leftButtons) {
 			if (b == viewToggle) y += 6; // kleiner Abstand vor den Ansichts-Knöpfen
 			if (!b.visible) continue;
 			b.setY(y);
-			y += 24;
+			y += step;
 		}
+	}
+
+	/** Oberkante des Hilfetextes unten in der linken Leiste. */
+	private int helpY() {
+		return height - 4 - 4 - font.wordWrapHeight(Texts.t("mini.help"), PANEL - 12);
 	}
 
 	private void flash(Component msg) {
@@ -352,8 +374,7 @@ public class MiniBoardScreen extends Screen {
 		// linke Leiste
 		g.fill(4, 4, PANEL + 4, height - 4, 0xA0000000);
 		g.text(font, Texts.t("mini.title"), 10, 11, 0xFFFFD866, true);
-		int helpY = height - 4 - 4 - font.wordWrapHeight(Texts.t("mini.help"), PANEL - 12);
-		g.textWithWordWrap(font, Texts.t("mini.help").withStyle(ChatFormatting.GRAY), 10, helpY, PANEL - 12, 0xFFAAAAAA, false);
+		g.textWithWordWrap(font, Texts.t("mini.help").withStyle(ChatFormatting.GRAY), 10, helpY(), PANEL - 12, 0xFFAAAAAA, false);
 
 		if (game != null) drawSidebar(g, game);
 
@@ -373,14 +394,15 @@ public class MiniBoardScreen extends Screen {
 	private void draw2DBoard(GuiGraphicsExtractor g, ChessGame game) {
 		int[] b = board2D();
 		int s = b[2];
-		g.fill(b[0] - 3, b[1] - 3, b[0] + 8 * s + 3, b[1] + 8 * s + 3, 0xFF5C3A21);
+		BoardStyle style = ClientConfig.boardStyle();
+		g.fill(b[0] - 3, b[1] - 3, b[0] + 8 * s + 3, b[1] + 8 * s + 3, ChessGui.frameColor(style));
 		Highlights.compute(game, MiniBoardView.selected, MiniBoardView.hovered, kinds);
 		ChessBoard board = game.board();
 		boolean white = MiniBoardView.viewAsWhite();
 		for (int sq = 0; sq < 64; sq++) {
 			int[] tl = squareTopLeft2D(sq, b);
 			boolean light = (Move.file(sq) + Move.rank(sq)) % 2 == 1;
-			g.fill(tl[0], tl[1], tl[0] + s, tl[1] + s, light ? ChessGui.LIGHT_SQUARE : ChessGui.DARK_SQUARE);
+			ChessGui.square(g, style, light, tl[0], tl[1], s);
 			int kind = kinds[sq];
 			if (kind != Highlights.NONE) {
 				int rgb = Highlights.rgb(kind);
@@ -391,7 +413,7 @@ public class MiniBoardScreen extends Screen {
 			int piece = board.get(sq);
 			if (piece != Piece.EMPTY) ChessGui.piece(g, piece, tl[0], tl[1], s);
 			// Koordinaten am Rand: Linien unten, Reihen links (aus eigener Sicht)
-			int coord = light ? ChessGui.DARK_SQUARE : ChessGui.LIGHT_SQUARE;
+			int coord = ChessGui.coordColor(style, light);
 			if (Move.rank(sq) == (white ? 0 : 7)) {
 				g.text(font, String.valueOf((char) ('a' + Move.file(sq))), tl[0] + s - 6, tl[1] + s - 9, coord, false);
 			}

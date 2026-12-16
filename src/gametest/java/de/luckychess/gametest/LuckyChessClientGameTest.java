@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
+import de.luckychess.block.MiniChessboardBlock;
 import de.luckychess.block.MiniChessboardBlockEntity;
 import de.luckychess.board.BigBoard;
 import de.luckychess.board.BoardManager;
@@ -24,6 +25,8 @@ import de.luckychess.client.screen.MiniBoardScreen;
 import de.luckychess.client.screen.PromotionScreen;
 import de.luckychess.client.view.MiniBoardView;
 import de.luckychess.registry.ModRegistry;
+import de.luckychess.style.BoardStyle;
+import de.luckychess.text.Texts;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestServerContext;
@@ -33,10 +36,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -64,6 +72,8 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 			bigBoardTests(ctx, server);
 			bigBoardBotTests(ctx, server);
 			miniBoardTests(ctx, server);
+			blockStyleTests(ctx, server);
+			coloredBoardTests(ctx, server);
 		}
 
 		// ---- Welt neu laden: Spielstände müssen noch da sein ----
@@ -216,7 +226,10 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 	}
 
 	private void miniBoardTests(ClientGameTestContext ctx, TestServerContext server) {
-		ctx.runOnClient(mc -> ClientConfig.setView2d(false));
+		ctx.runOnClient(mc -> {
+			ClientConfig.setView2d(false);
+			ClientConfig.setBoardStyle(BoardStyle.CLASSIC);
+		});
 		BlockPos pos = new BlockPos(12, Y, 3);
 		server.runCommand("setblock 12 " + (Y - 1) + " 3 stone");
 		server.runCommand("setblock 12 " + Y + " 3 luckychess:mini_chessboard[facing=south]");
@@ -266,6 +279,15 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		sel = ctx.computeOnClient(mc -> MiniBoardView.selected);
 		check(sel == Move.square(4, 6), "2D: e7 nicht ausgewählt (" + sel + ")");
 		shot(ctx, "luckychess-14-mini-2d");
+		// alle Brett-Stile per Knopf durchschalten, am Ende wieder Klassisch
+		for (BoardStyle st : BoardStyle.values()) {
+			check(ctx.computeOnClient(mc -> ClientConfig.boardStyle()) == st, "2D-Stil falsch, erwartet " + st);
+			shot(ctx, "luckychess-21-stil-" + st.id());
+			clickButton(ctx, ctx.computeOnClient(mc -> Texts.t("mini.style", st.displayName()).getString()));
+			ctx.waitTicks(2);
+			check(ctx.computeOnClient(mc -> configContains("boardStyle=" + st.next().id())), "Stil nicht gespeichert: " + st.next());
+		}
+		check(ctx.computeOnClient(mc -> MiniBoardView.selected) == Move.square(4, 6), "Stilwechsel hat die Auswahl gelöscht");
 		click2D(ctx, Move.square(4, 4));
 		server.waitFor(s -> miniGame(s, pos).board().get(Move.square(4, 4)) != 0, 40);
 		ctx.waitFor(mc -> MiniBoardView.selected == -1, 20);
@@ -439,6 +461,150 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		ctx.waitFor(mc -> mc.gui.screen() == null && !MiniBoardView.isActive(), 40);
 	}
 
+	/** Schleichen + Rechtsklick wechselt den Stil; Abbauen und Hinstellen behält ihn. */
+	private void blockStyleTests(ClientGameTestContext ctx, TestServerContext server) {
+		BlockPos pos = new BlockPos(16, Y, 3);
+		server.runCommand("setblock 16 " + (Y - 1) + " 5 stone");
+		server.runCommand("tp @p 16.5 " + Y + " 5.3");
+		server.runOnServer(s -> {
+			ServerPlayer p = s.getPlayerList().getPlayers().get(0);
+			p.getAbilities().flying = false;
+			p.onUpdateAbilities();
+		});
+		int moves = server.computeOnServer(s -> miniGame(s, pos).moves().size());
+		check(moves > 0, "Stil-Test braucht ein laufendes Spiel");
+		ctx.waitTicks(5);
+		ctx.getInput().holdKey(o -> o.keyShift);
+		ctx.waitTicks(5);
+		look(ctx, new Vec3(16.5, Y + 1.27, 5.3), new Vec3(16.5, Y + 0.12, 3.6));
+		BoardStyle st = BoardStyle.CLASSIC;
+		for (int i = 0; i < 8; i++) {
+			// ab der Hälfte mit einem Block in der Hand: es darf nichts gesetzt werden
+			if (i == 4) server.runCommand("item replace entity @p weapon.mainhand with stone");
+			ctx.waitTicks(5);
+			ctx.getInput().pressKey(o -> o.keyUse);
+			st = st.next();
+			BoardStyle want = st;
+			server.waitFor(s -> styleAt(s, pos) == want, 40);
+			ctx.waitFor(mc -> mc.level.getBlockState(pos).getValue(MiniChessboardBlock.STYLE) == want, 40);
+		}
+		check(st == BoardStyle.CLASSIC, "nach 8 Klicks nicht wieder Klassisch");
+		check(server.computeOnServer(s -> s.overworld().getBlockState(pos.above()).isAir()), "Stilwechsel hat einen Block gesetzt");
+		check(server.computeOnServer(s -> miniGame(s, pos).moves().size()) == moves, "Stilwechsel hat das Spiel verändert");
+		check(ctx.computeOnClient(mc -> mc.gui.screen() == null), "Schleichen + Klick hat das Spiel geöffnet");
+		ctx.getInput().releaseKey(o -> o.keyShift);
+
+		// Beute: Stil steckt im Item; Klassisch stapelt mit frisch gecrafteten Brettern
+		server.runOnServer(s -> {
+			ServerLevel level = s.overworld();
+			for (BoardStyle b : BoardStyle.values()) {
+				var state = ModRegistry.MINI_CHESSBOARD.defaultBlockState().setValue(MiniChessboardBlock.STYLE, b);
+				List<ItemStack> drops = Block.getDrops(state, level, pos, null);
+				check(drops.size() == 1 && drops.get(0).get(DataComponents.BLOCK_STATE).get(MiniChessboardBlock.STYLE) == b, "Beute falsch für " + b + ": " + drops);
+				check(ItemStack.isSameItemSameComponents(drops.get(0), new ItemStack(ModRegistry.MINI_CHESSBOARD_ITEM)) == (b == BoardStyle.CLASSIC),
+						"Stapeln falsch für " + b);
+			}
+			// das abgebaute End-Brett in die Hand nehmen …
+			level.removeBlock(pos, false);
+			var end = ModRegistry.MINI_CHESSBOARD.defaultBlockState().setValue(MiniChessboardBlock.STYLE, BoardStyle.END);
+			s.getPlayerList().getPlayers().get(0).setItemInHand(InteractionHand.MAIN_HAND, Block.getDrops(end, level, pos, null).get(0));
+		});
+		ctx.waitTicks(10);
+		// … und per echtem Rechtsklick wieder hinstellen
+		look(ctx, new Vec3(16.5, Y + 1.62, 5.3), new Vec3(16.5, Y, 3.6));
+		ctx.getInput().pressKey(o -> o.keyUse);
+		server.waitFor(s -> styleAt(s, pos) == BoardStyle.END, 40);
+		server.runCommand("item replace entity @p weapon.mainhand with air");
+		// normaler Rechtsklick öffnet weiterhin das Spiel
+		ctx.waitTicks(5);
+		look(ctx, new Vec3(16.5, Y + 1.62, 5.3), new Vec3(16.5, Y + 0.12, 3.6));
+		ctx.getInput().pressKey(o -> o.keyUse);
+		ctx.waitFor(mc -> mc.gui.screen() instanceof MiniBoardScreen, 60);
+		ctx.waitTicks(5);
+		shot(ctx, "luckychess-22-draufsicht-end");
+		ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+		ctx.waitFor(mc -> mc.gui.screen() == null, 40);
+
+		// alle Stile nebeneinander und als Items in der Leiste
+		for (BoardStyle b : BoardStyle.values()) {
+			int x = 22 + b.ordinal() % 4 * 2, z = 12 + b.ordinal() / 4 * 2;
+			server.runCommand("setblock " + x + " " + Y + " " + z + " luckychess:mini_chessboard[facing=south,style=" + b.id() + "]");
+			server.runCommand("item replace entity @p hotbar." + b.ordinal() + " with luckychess:mini_chessboard[block_state={style:\"" + b.id() + "\"}]");
+		}
+		server.runCommand("tp @p 25.5 " + (Y + 2) + " 18.0");
+		flying(server);
+		ctx.waitTicks(10);
+		look(ctx, new Vec3(25.5, Y + 3.62, 18.0), new Vec3(25.5, Y - 0.6, 13.5));
+		ctx.waitTicks(20);
+		shot(ctx, "luckychess-23-alle-block-stile");
+		server.runCommand("clear @p");
+		server.runCommand("fill 22 " + Y + " 12 29 " + Y + " 15 air");
+	}
+
+	private static BoardStyle styleAt(MinecraftServer s, BlockPos pos) {
+		var state = s.overworld().getBlockState(pos);
+		return state.is(ModRegistry.MINI_CHESSBOARD) ? state.getValue(MiniChessboardBlock.STYLE) : null;
+	}
+
+	/** Große Bretter aus anderen Farben: was erkannt wird – und was nicht. */
+	private void coloredBoardTests(ClientGameTestContext ctx, TestServerContext server) {
+		server.runCommand("tp @p 28 " + (Y + 4) + " 13");
+		flying(server);
+		ctx.waitTicks(10);
+		check(tryBoard(server, "red_concrete", "yellow_concrete", null), "rot + gelb nicht erkannt");
+		// Spieler steht im Süden: Weiß kommt auf seine Seite, a1 ist deshalb Block (24, 7)
+		String info = server.computeOnServer(s -> {
+			BigBoard b = colored(s);
+			BigBoard again = BigBoard.fromTag(b.toTag());
+			return b.origin().toShortString() + " " + b.isIntact(s.overworld()) + " " + again.isIntact(s.overworld());
+		});
+		check(info.equals("24, " + Y + ", 7 true true"), "rotes Brett falsch: " + info);
+		check(server.computeOnServer(s -> {
+			// Speicherstand aus 1.2.0 (ohne Blockangabe) = schwarzer + weißer Beton
+			var tag = BoardStorage.get(s.overworld()).byOrigin(new BlockPos(0, Y, 7)).toTag();
+			tag.remove("dark");
+			tag.remove("light");
+			return BigBoard.fromTag(tag).isIntact(s.overworld());
+		}), "altes Brett wird nicht mehr geladen");
+		look(ctx, new Vec3(28, Y + 5.62, 13), new Vec3(28, Y, 4));
+		ctx.waitTicks(30);
+		shot(ctx, "luckychess-24-rot-gelb");
+		// ein Feld umfärben -> Brett weg
+		server.runCommand("setblock 25 " + Y + " 3 lime_concrete");
+		server.waitFor(s -> colored(s) == null, 60);
+
+		check(tryBoard(server, "light_blue_concrete", "purple_concrete", null), "hellblau + lila nicht erkannt");
+		check(tryBoard(server, "orange_terracotta", "cyan_terracotta", null), "Terrakotta nicht erkannt");
+		check(tryBoard(server, "pink_wool", "green_wool", null), "Wolle nicht erkannt");
+		check(!tryBoard(server, "red_concrete", "red_concrete", null), "einfarbige Fläche erkannt");
+		check(!tryBoard(server, "red_concrete", "yellow_concrete", "blue_concrete"), "drei Farben erkannt");
+		check(!tryBoard(server, "red_concrete", "yellow_wool", null), "gemischte Materialien erkannt");
+		check(!tryBoard(server, "stone", "dirt", null), "Stein + Erde erkannt");
+		// schwarz/weiß wie immer: a1 ist schwarz, auch wenn Weiß dann nicht beim Spieler sitzt
+		check(tryBoard(server, "white_concrete", "black_concrete", null), "weiß + schwarz nicht erkannt");
+		check(server.computeOnServer(s -> s.overworld().getBlockState(colored(s).origin()).is(Blocks.CONCRETE.black())), "a1 nicht schwarz");
+		server.runCommand("fill 24 " + Y + " 0 31 " + Y + " 7 air");
+		server.waitFor(s -> colored(s) == null, 60);
+	}
+
+	private static BigBoard colored(MinecraftServer s) {
+		return BoardStorage.get(s.overworld()).boardAt(new BlockPos(27, Y, 3));
+	}
+
+	/** Baut ein 8x8-Muster ab (24, 0) (optional mit einem falschen Feld) und meldet, ob es erkannt wurde. */
+	private static boolean tryBoard(TestServerContext server, String a, String b, String odd) {
+		server.runCommand("fill 24 " + Y + " 0 31 " + Y + " 7 air");
+		server.waitFor(s -> colored(s) == null, 60);
+		for (int i = 0; i < 8; i++) {
+			for (int j = 0; j < 8; j++) {
+				String block = odd != null && i == 2 && j == 5 ? odd : (i + j) % 2 == 0 ? a : b;
+				server.runCommand("setblock " + (24 + i) + " " + Y + " " + j + " " + block);
+			}
+		}
+		server.runOnServer(s -> BoardManager.onBlockPlaced(s.overworld(), new BlockPos(27, Y, 3), s.getPlayerList().getPlayers().get(0)));
+		return server.computeOnServer(s -> colored(s) != null);
+	}
+
 	private static ChessGame miniGame(MinecraftServer s, BlockPos pos) {
 		return s.overworld().getBlockEntity(pos) instanceof MiniChessboardBlockEntity be ? be.game() : null;
 	}
@@ -466,9 +632,13 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 	}
 
 	private static boolean configSaysView2d() {
+		return configContains("miniBoardView2d=true");
+	}
+
+	private static boolean configContains(String text) {
 		try {
 			return Files.readString(FabricLoader.getInstance().getConfigDir().resolve("luckychess-client.properties"))
-					.contains("miniBoardView2d=true");
+					.contains(text);
 		} catch (Exception e) {
 			return false;
 		}

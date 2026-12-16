@@ -3,7 +3,7 @@
 	"id": "luckychess",
 	"version": "${version}",
 	"name": "LuckyChess",
-	"description": "Real chess in Minecraft: build an 8x8 board from white and black concrete and the pieces appear, or craft a Mini Chessboard with a top-down view. All official rules, team selection and server-side move validation.",
+	"description": "Real chess in Minecraft: build an 8x8 board from two colors of concrete, terracotta or wool and the pieces appear, or craft a Mini Chessboard with a top-down view. All official rules, team selection and server-side move validation.",
 	"authors": ["Rueckschritt"],
 	"contact": {
 		"homepage": "https://github.com/${github_repo}",

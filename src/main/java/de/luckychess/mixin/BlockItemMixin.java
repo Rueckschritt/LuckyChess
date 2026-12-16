@@ -13,7 +13,7 @@ import net.minecraft.world.item.context.BlockPlaceContext;
 
 /**
  * Fabric API hat kein Ereignis "Block wurde gesetzt". Deshalb hängen wir uns an
- * das Ende von {@link BlockItem#place}, um nach jedem gesetzten Betonblock zu
+ * das Ende von {@link BlockItem#place}, um nach jedem gesetzten Block zu
  * prüfen, ob dadurch ein vollständiges Schachbrett entstanden ist.
  */
 @Mixin(BlockItem.class)

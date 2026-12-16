@@ -3,8 +3,24 @@
 	"pools": [
 		{
 			"rolls": 1,
-			"entries": [{ "type": "minecraft:item", "name": "luckychess:mini_chessboard" }],
-			"conditions": [{ "condition": "minecraft:survives_explosion" }]
+			"condition": {
+				"type": "minecraft:survives_explosion"
+			},
+			"entries": [
+				{
+					"type": "minecraft:item",
+					"name": "luckychess:mini_chessboard",
+					"modifier": [
+						{
+							"type": "minecraft:copy_state",
+							"block": "luckychess:mini_chessboard",
+							"properties": [
+								"style"
+							]
+						}
+					]
+				}
+			]
 		}
 	],
 	"random_sequence": "luckychess:blocks/mini_chessboard"

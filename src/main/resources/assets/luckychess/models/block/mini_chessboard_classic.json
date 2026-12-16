@@ -1,0 +1,8 @@
+{
+	"parent": "luckychess:block/mini_chessboard",
+	"textures": {
+		"top": "luckychess:block/mini_chessboard_top_classic",
+		"side": "luckychess:block/mini_chessboard_side_classic",
+		"particle": "luckychess:block/mini_chessboard_side_classic"
+	}
+}
