@@ -3,12 +3,15 @@ package de.luckychess.board;
 import java.util.IdentityHashMap;
 import java.util.Map;
 
+import de.luckychess.ServerConfig;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 /**
  * Woraus ein großes Schachbrett gebaut werden darf: zwei verschiedene der 16 Farben
  * desselben Materials. Gemischte Materialien (z. B. Wolle + Beton) zählen nicht.
+ * Wolle und Terrakotta nur, wenn der Server es erlaubt – sonst würden Deko-Fußböden zu Brettern.
+ * Das gilt nur beim Erkennen; schon vorhandene Bretter bleiben bestehen.
  */
 public enum BoardMaterial {
 	CONCRETE, TERRACOTTA, WOOL;
@@ -23,7 +26,8 @@ public enum BoardMaterial {
 
 	/** Material eines Blocks oder null, wenn er nicht für ein Brett taugt. */
 	public static BoardMaterial of(Block block) {
-		return BY_BLOCK.get(block);
+		BoardMaterial m = BY_BLOCK.get(block);
+		return m == CONCRETE || ServerConfig.allowWoolAndTerracottaBoards() ? m : null;
 	}
 
 	/** Dürfen diese beiden Blöcke zusammen ein Schachmuster bilden? */

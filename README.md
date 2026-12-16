@@ -9,8 +9,8 @@ to the Wither boss. Fabric mod for **Minecraft Java 26.3**, multiplayer-ready.
 
 ## Features
 
-- ♟️ **Build your own board** – place an 8×8 checkerboard of **any two colors** of concrete (or
-  terracotta, or wool), e.g. white + black, red + yellow or light blue + purple; the mod
+- ♟️ **Build your own board** – place an 8×8 checkerboard of **any two colors** of concrete,
+  e.g. white + black, red + yellow or light blue + purple; the mod
   detects it as soon as the last block is placed and spawns all pieces (with particles and sound)
 - 👥 **Teams** – right-click a piece or the board: *Join White* / *Join Black* (one player per
   color; one player may take both colors to play alone)
@@ -83,8 +83,8 @@ Minecraft 26.3 itself.
 ## Building a board
 
 1. Place 64 blocks of **two different colors of concrete** in an alternating 8×8 pattern, all at
-   the same height – just like a real chessboard. All 16 colors work. Dyed terracotta or wool
-   work too, but don't mix materials (no wool + concrete).
+   the same height – just like a real chessboard. All 16 colors work. Dyed terracotta and
+   wool are ignored by default (see [Server settings](#server-settings)).
 2. When the last block is placed by hand, the board is detected and the pieces appear.
    White gets the side closer to the player who placed the last block; square a1 (front left
    from White's view) counts as a dark square, whatever its color. Only with white + black
@@ -115,6 +115,17 @@ W B W      S = Stick
   the block and place it again. A running game continues when you only switch the style.
 - The 2D/3D choice and the 2D board style are stored in `config/luckychess-client.properties`.
 - **ESC** or **Shift** leaves the view.
+
+## Server settings
+
+`config/luckychess-server.properties` is created on the first start. In singleplayer it is the same
+file in your own `config` folder. Changes apply after restarting the server (or reopening the world).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `allowWoolAndTerracottaBoards` | `false` | `true`: checkerboards of two colors of wool or of dyed terracotta become chessboards, too. Off by default so that decorative floors stay floors. Materials can't be mixed (no wool + concrete). |
+
+Switching the option off doesn't remove boards that already exist.
 
 ## Known limitations
 
@@ -154,8 +165,10 @@ models, `tools/make_textures.py` and `tools/make_icon.py` generate textures and 
   with textured squares. New *Style* button in the Mini Chessboard menu, saved per player.
 - **Mini Chessboard block in the same 8 styles:** sneak + right-click switches the style; it is
   kept on the item when the block is broken and placed again.
-- **Big boards from any two colors** of concrete, dyed terracotta or wool in a checkerboard
-  pattern. Existing boards keep working.
+- **Big boards from any two colors of concrete** in a checkerboard pattern. Existing boards keep
+  working.
+- New server option `allowWoolAndTerracottaBoards` (default `false`) in
+  `config/luckychess-server.properties`: also allows boards of wool or dyed terracotta.
 - New 2D piece icons.
 
 **Deutsch:**
@@ -163,8 +176,10 @@ models, `tools/make_textures.py` and `tools/make_icon.py` generate textures and 
   mit Texturen. Neuer Knopf *Stil* im Mini-Schach-Menü, pro Spieler gespeichert.
 - **Mini-Schachbrett-Block in denselben 8 Stilen:** Schleichen + Rechtsklick wechselt den Stil; er
   bleibt beim Abbauen und Hinstellen erhalten.
-- **Große Bretter aus zwei beliebigen Farben** Beton, gefärbter Terrakotta oder Wolle im
-  Schachmuster. Vorhandene Bretter funktionieren weiter.
+- **Große Bretter aus zwei beliebigen Betonfarben** im Schachmuster. Vorhandene Bretter
+  funktionieren weiter.
+- Neue Server-Option `allowWoolAndTerracottaBoards` (Standard `false`) in
+  `config/luckychess-server.properties`: erlaubt auch Bretter aus Wolle oder gefärbter Terrakotta.
 - Neue 2D-Figurensymbole.
 
 ### 1.2.0
@@ -224,8 +239,7 @@ are based on my own Blockbench models.
 
 - **Installation:** Fabric Loader + Fabric API für 26.3, die Mod auf **Client und Server** in
   den `mods`-Ordner legen.
-- **Großes Brett:** 8×8 Felder abwechselnd aus zwei beliebigen Betonfarben bauen (auch
-  gefärbte Terrakotta oder Wolle, aber nicht gemischt) – beim letzten
+- **Großes Brett:** 8×8 Felder abwechselnd aus zwei beliebigen Betonfarben bauen – beim letzten
   von Hand gesetzten Block erscheinen alle Figuren. Rechtsklick auf Figur oder Brett →
   *Weiß beitreten* / *Schwarz beitreten*. Eigene Figur anklicken (gelb), grünes Feld anklicken
   (rot = schlagen, blau = letzter Zug). Schleichen + Rechtsklick öffnet das Menü (Neustart,
@@ -241,6 +255,9 @@ are based on my own Blockbench models.
   dem Brett, denkt mit Partikeln nach und kommentiert Schach, Schlagen, Sieg und Niederlage im
   Chat. Besiegte Monster bekommen eine Krone. Die Schach-KI ist selbst programmiert und rechnet
   in eigenen Threads mit Zeitlimit – der Server hängt nie.
+- **Server-Einstellung:** `allowWoolAndTerracottaBoards=true` in
+  `config/luckychess-server.properties` erlaubt auch Bretter aus Wolle oder gefärbter Terrakotta
+  (Standard: aus, damit Deko-Fußböden keine Bretter werden).
 - **Brett-Stile:** Klassisch, Holz, Marmor, Turnier, Eis, Nether, End, Ozean. In der 2D-Ansicht
   über den Knopf *Stil*, beim Block selbst mit Schleichen + Rechtsklick.
 - **Sprache:** Englisch und Deutsch, je nach eingestellter Spielsprache.

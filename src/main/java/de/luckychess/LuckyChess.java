@@ -20,9 +20,10 @@ public class LuckyChess implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		ServerConfig.init();
 		ModRegistry.init();
 		ServerNet.init();
 		BoardManager.init();
-		LOGGER.info("LuckyChess geladen – baue ein 8x8-Brett aus weißem und schwarzem Beton!");
+		LOGGER.info("LuckyChess geladen – baue ein 8x8-Brett aus zwei Betonfarben!");
 	}
 }

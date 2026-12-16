@@ -6,6 +6,7 @@ import java.util.UUID;
 
 import com.mojang.blaze3d.platform.InputConstants;
 
+import de.luckychess.ServerConfig;
 import de.luckychess.block.MiniChessboardBlock;
 import de.luckychess.block.MiniChessboardBlockEntity;
 import de.luckychess.board.BigBoard;
@@ -574,8 +575,18 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		server.waitFor(s -> colored(s) == null, 60);
 
 		check(tryBoard(server, "light_blue_concrete", "purple_concrete", null), "hellblau + lila nicht erkannt");
-		check(tryBoard(server, "orange_terracotta", "cyan_terracotta", null), "Terrakotta nicht erkannt");
-		check(tryBoard(server, "pink_wool", "green_wool", null), "Wolle nicht erkannt");
+		// Wolle und Terrakotta: Standard aus (Deko-Fußböden), per Server-Config erlaubt
+		check(configFile("allowWoolAndTerracottaBoards=false"), "Server-Config nicht mit Standard false angelegt");
+		check(!tryBoard(server, "orange_terracotta", "cyan_terracotta", null), "Terrakotta trotz Standard erkannt");
+		check(!tryBoard(server, "pink_wool", "green_wool", null), "Wolle trotz Standard erkannt");
+		setWoolOption(server, true);
+		check(tryBoard(server, "orange_terracotta", "cyan_terracotta", null), "Terrakotta trotz Option nicht erkannt");
+		check(tryBoard(server, "pink_wool", "green_wool", null), "Wolle trotz Option nicht erkannt");
+		check(!tryBoard(server, "red_concrete", "yellow_wool", null), "gemischte Materialien trotz Option erkannt");
+		check(tryBoard(server, "pink_wool", "green_wool", null), "Wolle trotz Option nicht erkannt");
+		setWoolOption(server, false);
+		ctx.waitTicks(30);
+		check(server.computeOnServer(s -> colored(s) != null), "vorhandenes Wollbrett verschwindet beim Ausschalten");
 		check(!tryBoard(server, "red_concrete", "red_concrete", null), "einfarbige Fläche erkannt");
 		check(!tryBoard(server, "red_concrete", "yellow_concrete", "blue_concrete"), "drei Farben erkannt");
 		check(!tryBoard(server, "red_concrete", "yellow_wool", null), "gemischte Materialien erkannt");
@@ -585,6 +596,27 @@ public class LuckyChessClientGameTest implements FabricClientGameTest {
 		check(server.computeOnServer(s -> s.overworld().getBlockState(colored(s).origin()).is(Blocks.CONCRETE.black())), "a1 nicht schwarz");
 		server.runCommand("fill 24 " + Y + " 0 31 " + Y + " 7 air");
 		server.waitFor(s -> colored(s) == null, 60);
+	}
+
+	private static boolean configFile(String line) {
+		try {
+			return Files.readAllLines(ServerConfig.FILE).contains(line);
+		} catch (Exception e) {
+			return false;
+		}
+	}
+
+	/** Schreibt die Server-Config wie ein Admin und lädt sie neu. */
+	private static void setWoolOption(TestServerContext server, boolean value) {
+		server.runOnServer(s -> {
+			try {
+				Files.writeString(ServerConfig.FILE, "allowWoolAndTerracottaBoards=" + value + "\n");
+			} catch (java.io.IOException e) {
+				throw new AssertionError(e);
+			}
+			ServerConfig.load();
+			check(ServerConfig.allowWoolAndTerracottaBoards() == value, "Server-Config nicht übernommen: " + value);
+		});
 	}
 
 	private static BigBoard colored(MinecraftServer s) {
